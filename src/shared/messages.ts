@@ -22,6 +22,8 @@ export type Settings = {
   opacity: number;
   mode: FieldMode;
   target: Target;
+  /** The width of the window on the Palette tab, which you can drag. */
+  paletteWidth: number;
 };
 
 /** A colour of the palette: its exact sRGB, and the coordinates it was picked with, if it was. */

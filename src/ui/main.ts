@@ -40,6 +40,7 @@ const state = {
   opacity: 1,
   mode: 'hl' as FieldMode,
   target: 'fill' as Target,
+  paletteWidth: 480,
 };
 let srgb: Rgb = toSrgb(state.hsl, state.weights);
 let selection: SelectionInfo | null = null;
@@ -432,7 +433,11 @@ function validWeights(w: unknown): w is Weights {
 
 function restore(settings: Partial<Settings> | null) {
   if (!settings) return;
-  const { hsl, weights, opacity, mode, target } = settings;
+  const { hsl, weights, opacity, mode, target, paletteWidth } = settings;
+  if (typeof paletteWidth === 'number' && Number.isFinite(paletteWidth)) {
+    state.paletteWidth = clamp(Math.round(paletteWidth), MIN_PALETTE_WIDTH, MAX_PALETTE_WIDTH);
+    paletteView.setWidth(state.paletteWidth);
+  }
   if (hsl && [hsl.h, hsl.s, hsl.l].every(Number.isFinite)) {
     state.hsl = { h: wrap360(hsl.h), s: clamp(hsl.s, 0, 1), l: clamp(hsl.l, 0, 100) };
   }
@@ -446,8 +451,8 @@ let saveTimer = 0;
 function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
-    const { hsl, weights, opacity, mode, target } = state;
-    post({ type: 'settings', settings: { hsl, weights, opacity, mode, target } });
+    const { hsl, weights, opacity, mode, target, paletteWidth } = state;
+    post({ type: 'settings', settings: { hsl, weights, opacity, mode, target, paletteWidth } });
   }, 300);
 }
 
@@ -707,9 +712,46 @@ window.addEventListener('message', (e: MessageEvent) => {
 
 // Figma sizes the window: as wide as the open tab needs, as high as its content.
 const app = byId('app');
-const windowWidth = () => (tab === 'palette' && !editing ? 480 : 256);
+const MIN_PALETTE_WIDTH = 360;
+const MAX_PALETTE_WIDTH = 1200;
+const windowWidth = () => (tab === 'palette' && !editing ? state.paletteWidth : 256);
 const resize = () => post({ type: 'resize', width: windowWidth(), height: app.getBoundingClientRect().height });
 new ResizeObserver(resize).observe(app);
+// Figma's plugin windows have no resize handle: the grip in the Palette tab's corner sets the width. screenX,
+// because the window moves under the pointer as it resizes.
+function setPaletteWidth(width: number) {
+  state.paletteWidth = clamp(Math.round(width), MIN_PALETTE_WIDTH, MAX_PALETTE_WIDTH);
+  paletteView.setWidth(state.paletteWidth);
+  byId('palette-grip').setAttribute('aria-valuenow', String(state.paletteWidth));
+  resize();
+}
+const grip = byId('palette-grip');
+grip.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  grip.setPointerCapture(e.pointerId);
+  const x0 = e.screenX;
+  const w0 = state.paletteWidth;
+  const move = (ev: PointerEvent) => setPaletteWidth(w0 + ev.screenX - x0);
+  const end = () => {
+    grip.removeEventListener('pointermove', move);
+    grip.removeEventListener('pointerup', end);
+    grip.removeEventListener('pointercancel', end);
+    saveSettings();
+  };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', end);
+  grip.addEventListener('pointercancel', end);
+});
+grip.addEventListener('keydown', (e) => {
+  const step = e.shiftKey ? 80 : 16;
+  const by: Record<string, number> = { ArrowLeft: -step, ArrowRight: step };
+  if (!(e.key in by)) return;
+  e.preventDefault();
+  setPaletteWidth(state.paletteWidth + by[e.key]);
+  saveSettings();
+});
+
 // Switching tabs changes the window's width only once Figma has resized it: lay the picker out again then.
 window.addEventListener('resize', () => {
   placeHandles();

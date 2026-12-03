@@ -16,8 +16,8 @@ type Hooks = {
 
 const DRAG_THRESHOLD = 4;
 const GAP = 2;
-// The palette tab is 480 pixels wide, less its padding.
-const MATRIX_WIDTH = 456;
+const PADDING = 24;
+const MAX_CELL = 40;
 const clamp = (x: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, x));
 
 export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
@@ -31,6 +31,8 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
   let palette: Palette;
   let swatches: PaletteSwatch[] = [];
   let size = { columns: 0, rows: 0 };
+  /** The window's width; the matrix fills it, less the padding. */
+  let windowWidth = 480;
 
   const change = (changes: Partial<Palette>) => hooks.change({ ...palette, ...changes });
 
@@ -200,8 +202,8 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
       row: c.row,
     }));
     // As large as the width allows, between 8 and 28 pixels; past that the matrix scrolls.
-    const width = MATRIX_WIDTH;
-    const cell = clamp(Math.floor((width - (m.columns - 1) * GAP) / m.columns), 8, 28);
+    const width = windowWidth - PADDING;
+    const cell = clamp(Math.floor((width - (m.columns - 1) * GAP) / m.columns), 8, MAX_CELL);
     matrixEl.style.setProperty('--cell', `${cell}px`);
     matrixEl.style.setProperty('--columns', String(m.columns));
     matrixEl.style.setProperty('--rows', String(m.rows));
@@ -231,6 +233,13 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
   }
 
   return {
+    /** Sizes the matrix for a new window width; it is only redrawn if its swatches change size. */
+    setWidth(width: number) {
+      windowWidth = width;
+      if (size.columns === 0) return;
+      const cell = clamp(Math.floor((width - PADDING - (size.columns - 1) * GAP) / size.columns), 8, MAX_CELL);
+      matrixEl.style.setProperty('--cell', `${cell}px`);
+    },
     render(next: Palette) {
       palette = next;
       renderStops();
