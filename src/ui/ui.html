@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<style>/* STYLES */</style>
+</head>
+<body>
+<main class="picker" id="picker">
+  <div class="toolbar">
+    <div class="segmented" role="radiogroup" aria-label="Paint">
+      <button type="button" role="radio" data-target="fill" aria-checked="true">Fill</button>
+      <button type="button" role="radio" data-target="stroke" aria-checked="false">Stroke</button>
+    </div>
+    <div class="toolbar-end">
+      <div class="segmented icons" role="radiogroup" aria-label="Fields">
+        <button type="button" role="radio" data-mode="hl" aria-checked="true" title="Hue and lightness" aria-label="Hue and lightness">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4.5" width="13" height="7" rx="1.5"/></svg>
+        </button>
+        <button type="button" role="radio" data-mode="sl-hs" aria-checked="false" title="Saturation and lightness, hue and saturation" aria-label="Saturation and lightness, hue and saturation">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="4.5" width="6" height="7" rx="1"/><circle cx="11.5" cy="8" r="3.5"/></svg>
+        </button>
+      </div>
+      <button type="button" class="icon-button" id="eyedropper" title="Pick a colour from the screen" aria-label="Pick a colour from the screen" hidden>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 4.5l2 2M10.8 2.2a1.6 1.6 0 0 1 2.3 0l.7.7a1.6 1.6 0 0 1 0 2.3L12 7l-3-3zM9 4l3 3-6 6H3v-3z"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="fields">
+    <div class="field" id="field-hl" data-kind="hl" role="slider" tabindex="0" aria-label="Hue and lightness. Left and right change the hue, up and down the lightness.">
+      <canvas></canvas><span class="handle"></span>
+    </div>
+    <div class="field square" id="field-sl" data-kind="sl" role="slider" tabindex="0" aria-label="Saturation and lightness. Left and right change the saturation, up and down the lightness." hidden>
+      <canvas></canvas><span class="handle"></span>
+    </div>
+    <div class="field disc" id="field-hs" data-kind="hs" role="slider" tabindex="0" aria-label="Hue and saturation. Left and right change the hue, up and down the saturation." hidden>
+      <canvas></canvas><span class="handle"></span>
+    </div>
+  </div>
+
+  <div class="adjust">
+    <div class="sliders">
+      <div class="slider-row">
+        <span class="slider-label" aria-hidden="true">H</span>
+        <div class="slider" id="slider-h" data-kind="h" role="slider" tabindex="0" aria-label="Hue" aria-valuemin="0" aria-valuemax="360"><canvas></canvas><span class="handle"></span></div>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label" aria-hidden="true">S</span>
+        <div class="slider" id="slider-s" data-kind="s" role="slider" tabindex="0" aria-label="Saturation" aria-valuemin="0" aria-valuemax="100"><canvas></canvas><span class="handle"></span></div>
+      </div>
+      <div class="slider-row">
+        <span class="slider-label" aria-hidden="true">L</span>
+        <div class="slider" id="slider-l" data-kind="l" role="slider" tabindex="0" aria-label="Lightness" aria-valuemin="0" aria-valuemax="100"><canvas></canvas><span class="handle"></span></div>
+      </div>
+    </div>
+    <div class="weights" id="weights" role="slider" tabindex="0" aria-label="Weights: towards H keeps saturation even across hue, towards C reaches the gamut edge, towards L keeps it even across lightness.">
+      <svg id="weights-svg" aria-hidden="true"></svg>
+    </div>
+  </div>
+
+  <div class="rows">
+    <span class="row-label" title="mHSL coordinates: hue, saturation, lightness">mHSL</span>
+    <label class="input"><span class="prefix">H</span><input id="in-h" inputmode="decimal" aria-label="Hue, 0 to 360"></label>
+    <label class="input"><span class="prefix">S</span><input id="in-s" inputmode="decimal" aria-label="Saturation, 0 to 100 %"></label>
+    <label class="input"><span class="prefix">L</span><input id="in-l" inputmode="decimal" aria-label="Lightness, 0 to 100"></label>
+    <button type="button" class="icon-button" id="copy-mhsl" title="Copy as mHSL code" aria-label="Copy as mHSL code">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>
+    </button>
+
+    <span class="row-label" title="Weights: hue, chroma, lightness. Only their ratios matter.">Weights</span>
+    <label class="input"><span class="prefix">H</span><input id="in-wh" inputmode="decimal" aria-label="Hue weight, 0 to 1"></label>
+    <label class="input"><span class="prefix">C</span><input id="in-wc" inputmode="decimal" aria-label="Chroma weight, 0 to 1"></label>
+    <label class="input"><span class="prefix">L</span><input id="in-wl" inputmode="decimal" aria-label="Lightness weight, 0 to 1"></label>
+    <button type="button" class="icon-button" id="reset-weights" title="Reset the weights to 0, 1, 0" aria-label="Reset the weights to 0, 1, 0">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8a4.5 4.5 0 1 0 1.32-3.18"/><path d="M4.5 2v3h3"/></svg>
+    </button>
+
+    <span class="row-label">RGB</span>
+    <label class="input"><span class="prefix">R</span><input id="in-r" inputmode="numeric" aria-label="Red, 0 to 255"></label>
+    <label class="input"><span class="prefix">G</span><input id="in-g" inputmode="numeric" aria-label="Green, 0 to 255"></label>
+    <label class="input"><span class="prefix">B</span><input id="in-b" inputmode="numeric" aria-label="Blue, 0 to 255"></label>
+    <button type="button" class="icon-button" id="copy-rgb" title="Copy as CSS rgb()" aria-label="Copy as CSS rgb()">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>
+    </button>
+
+    <span class="row-label">Hex</span>
+    <label class="input span-2"><span class="swatch" aria-hidden="true"></span><input id="in-hex" spellcheck="false" autocomplete="off" aria-label="Hex code"></label>
+    <label class="input"><input id="in-opacity" class="end" inputmode="decimal" aria-label="Opacity, 0 to 100 %"></label>
+    <button type="button" class="icon-button" id="copy-hex" title="Copy hex code" aria-label="Copy hex code">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>
+    </button>
+  </div>
+
+  <div class="save">
+    <label class="input"><input id="in-name" spellcheck="false" autocomplete="off" aria-label="Name for the style or variable"></label>
+    <div class="save-buttons">
+      <button type="button" class="button" id="create-style">Create style</button>
+      <button type="button" class="button" id="create-variable">Create variable</button>
+    </div>
+  </div>
+
+  <footer class="status" id="status" role="status" aria-live="polite"></footer>
+</main>
+<script>/* SCRIPT */</script>
+</body>
+</html>

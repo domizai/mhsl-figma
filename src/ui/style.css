@@ -1,0 +1,396 @@
+/* Figma's own look: its theme colours (themeColors: true in showUI) with light fallbacks for a plain browser. */
+:root {
+  --bg: var(--figma-color-bg, #fff);
+  --bg-secondary: var(--figma-color-bg-secondary, #f5f5f5);
+  --bg-hover: var(--figma-color-bg-hover, #f5f5f5);
+  --bg-pressed: var(--figma-color-bg-pressed, #e6e6e6);
+  --text: var(--figma-color-text, rgba(0, 0, 0, 0.9));
+  --text-secondary: var(--figma-color-text-secondary, rgba(0, 0, 0, 0.5));
+  --text-tertiary: var(--figma-color-text-tertiary, rgba(0, 0, 0, 0.3));
+  --text-warning: var(--figma-color-text-warning, #b86200);
+  --border: var(--figma-color-border, #e6e6e6);
+  --border-selected: var(--figma-color-border-selected, #0d99ff);
+  --icon: var(--figma-color-icon, rgba(0, 0, 0, 0.9));
+  --icon-secondary: var(--figma-color-icon-secondary, rgba(0, 0, 0, 0.5));
+  --colour: #888;
+  color-scheme: light;
+}
+:root.figma-dark {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 11px/16px Inter, 'Inter Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: 0.005em;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  overflow: hidden;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.picker {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 12px 0;
+}
+
+/* --- toolbar --- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.toolbar-end {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.segmented {
+  display: flex;
+  height: 24px;
+  border-radius: 5px;
+  background: var(--bg-secondary);
+}
+.segmented button {
+  min-width: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: default;
+}
+.segmented.icons button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--icon-secondary);
+}
+.segmented button[aria-checked='true'] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+.segmented.icons button[aria-checked='true'] {
+  color: var(--icon);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--icon-secondary);
+  cursor: default;
+}
+.icon-button:hover {
+  background: var(--bg-hover);
+  color: var(--icon);
+}
+.icon-button:active {
+  background: var(--bg-pressed);
+}
+.icon-button:disabled {
+  background: transparent;
+  color: var(--icon-secondary);
+  opacity: 0.4;
+}
+
+svg {
+  display: block;
+}
+.icon-button svg,
+.segmented svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--border-selected);
+  outline-offset: 1px;
+}
+.input :focus-visible {
+  outline: none;
+}
+
+/* --- fields and sliders --- */
+
+.fields {
+  display: flex;
+  gap: 8px;
+}
+
+.field,
+.slider {
+  position: relative;
+  touch-action: none;
+  cursor: crosshair;
+}
+.field {
+  flex: 1;
+  height: 112px;
+  border-radius: 4px;
+}
+.field.square,
+.field.disc {
+  flex: none;
+  width: 112px;
+}
+.field canvas,
+.slider canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+/* A hairline inside the edge, as around Figma's own colour field. */
+.field::after,
+.slider::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+}
+.field.disc,
+.field.disc::after {
+  border-radius: 50%;
+}
+
+.handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--colour);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.adjust {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sliders {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-right: 7px;
+}
+.slider-label {
+  width: 8px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.slider {
+  flex: 1;
+  height: 12px;
+  border-radius: 6px;
+}
+.slider .handle {
+  top: 50%;
+}
+
+.weights {
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 60px;
+  border-radius: 4px;
+  touch-action: none;
+  cursor: crosshair;
+}
+.weights svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.weights .area {
+  fill: var(--bg-secondary);
+  stroke: var(--border);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.weights .mark {
+  fill: var(--text-tertiary);
+}
+.weights .corner {
+  fill: var(--text-secondary);
+  font-size: 9px;
+  font-weight: 500;
+}
+.weights .dot {
+  fill: var(--icon);
+  stroke: var(--bg);
+  stroke-width: 2;
+  filter: drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.5));
+}
+
+/* --- number rows --- */
+
+.rows {
+  display: grid;
+  grid-template-columns: 40px repeat(3, minmax(0, 1fr)) 24px;
+  align-items: center;
+  gap: 6px 4px;
+}
+.row-label {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.input {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  height: 24px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: var(--bg-secondary);
+  cursor: text;
+}
+.input:hover {
+  border-color: var(--border);
+}
+.input:focus-within {
+  border-color: var(--border-selected);
+  box-shadow: inset 0 0 0 0.5px var(--border-selected);
+}
+.input.span-2 {
+  grid-column: span 2;
+}
+.input .prefix {
+  flex: none;
+  width: 16px;
+  padding-left: 2px;
+  color: var(--text-tertiary);
+  text-align: center;
+}
+.input input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  letter-spacing: inherit;
+  user-select: text;
+}
+.input input.end {
+  padding-left: 6px;
+  text-align: right;
+}
+.input input::placeholder {
+  color: var(--text-tertiary);
+}
+.input input:only-child {
+  padding-left: 8px;
+}
+.input .swatch {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0 4px 0 4px;
+  border-radius: 3px;
+  background: var(--colour);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+.input.invalid {
+  animation: shake 0.2s;
+}
+@keyframes shake {
+  25% { transform: translateX(-2px); }
+  75% { transform: translateX(2px); }
+}
+
+/* --- saving --- */
+
+.save {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 -12px;
+  padding: 12px 12px 0;
+  border-top: 1px solid var(--border);
+}
+.save-buttons {
+  display: flex;
+  gap: 6px;
+}
+.button {
+  flex: 1;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  cursor: default;
+}
+.button:hover {
+  background: var(--bg-hover);
+}
+.button:active {
+  background: var(--bg-pressed);
+}
+
+.status {
+  min-height: 32px;
+  margin: 0 -12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.status.warning {
+  color: var(--text-warning);
+}

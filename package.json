@@ -1,20 +1,24 @@
 {
-  "name": "mHSL-Colour-Picker",
-  "version": "1.0.0",
-  "description": "Your Figma Plugin",
-  "main": "code.js",
+  "name": "mhsl-colour-picker",
+  "version": "0.1.0",
+  "description": "A Figma colour picker for mHSL, a perceptual HSL with adjustable evenness",
+  "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc -p tsconfig.json && tsc -p src/ui/tsconfig.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "watch": "npm run build -- --watch"
+    "check": "npm run typecheck && npm run lint && npm run build",
+    "harness": "python3 -m http.server 5178 --bind 127.0.0.1"
   },
   "author": "",
   "license": "",
   "devDependencies": {
     "@eslint/js": "^9.39.4",
     "@figma/eslint-plugin-figma-plugins": "*",
-    "@figma/plugin-typings": "*",
+    "@figma/plugin-typings": "^1.143.0",
+    "esbuild": "^0.28.2",
     "eslint": "^9.39.4",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.57.1"

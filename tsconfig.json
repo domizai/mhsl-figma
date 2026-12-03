@@ -1,11 +1,14 @@
 {
   "compilerOptions": {
-    "target": "es2020",
+    "target": "es2017",
     "lib": ["es2020"],
+    "module": "esnext",
+    "moduleResolution": "bundler",
     "strict": true,
-    "typeRoots": [
-      "./node_modules/@types",
-      "./node_modules/@figma"
-    ]
-  }
+    "noEmit": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "types": ["@figma/plugin-typings"]
+  },
+  "include": ["src/plugin", "src/shared"]
 }
