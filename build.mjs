@@ -4,6 +4,8 @@ import * as esbuild from 'esbuild';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { watch as watchFile } from 'node:fs';
 
+const { version } = JSON.parse(await readFile('package.json', 'utf8'));
+
 const watch = process.argv.includes('--watch');
 const minify = !watch;
 
@@ -49,6 +51,7 @@ const ui = {
   write: false,
   minify,
   loader: { '.glsl': 'text' },
+  define: { __VERSION__: JSON.stringify(version) },
   plugins: [inlineUi],
   logLevel: 'info',
 };

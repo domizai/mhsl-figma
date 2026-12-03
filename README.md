@@ -19,7 +19,7 @@ The **Palette** tab makes palettes the way mhsl.space does: two or more colours 
 - *Add to canvas* places the matrix as a frame of named swatches, bound to the palette's variables if they exist.
 - The palette is stored in the document, so it stays with the file.
 
-Drag the grip in the bottom-right corner to make the Palette tab wider or narrower (360–1200 px); the matrix grows with it and the width is remembered. The plugin menu has *Colour picker* and *Palette*, each opening on its tab.
+Drag the grip in the bottom-right corner to make the Palette tab wider or narrower (360–1200 px); the matrix grows with it and the width is remembered. The ⓘ button in the tab bar opens a short text about mHSL, the weights and the palette, with links to mhsl.space, the GitHub repository and the author. The plugin menu has *Colour picker* and *Palette*, each opening on its tab.
 
 ## Setup
 

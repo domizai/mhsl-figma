@@ -472,7 +472,7 @@ function envelopeColumn(g, j, s, out) {
   }
 }
 
-/** Default weights: chroma only, so S = 1 is the gamut edge and every colour is reachable. */
+/** Default weights: chroma only, so S = 1 is the gamut edge. */
 const DEFAULT_WEIGHTS = [0, 1, 0];
 
 /** Weights [h, c, l] (hue, chroma, lightness), each 0–1, normalised to sum 1; all zero counts as equal. */
@@ -555,7 +555,8 @@ function surface(weights = DEFAULT_WEIGHTS) {
   const key = w.map((x) => x.toFixed(12)).join(',');
   let s = g.surfaces.get(key);
   if (!s) {
-    s = new Surface(g, ...strengths(w));
+    const [sTh, sL] = strengths(w);
+    s = sTh === 0 && sL === 0 ? edgeSurface(g) : new Surface(g, sTh, sL);
     if (g.surfaces.size > 32) g.surfaces.delete(g.surfaces.keys().next().value);
     g.surfaces.set(key, s);
   }
@@ -578,6 +579,55 @@ function c1At(surf, theta, ell) {
   const we = clamp((e - ELL[j0]) / (ELL[j1] - ELL[j0]), 0, 1);
   const a = surf.column(j0), b = surf.column(j1);
   return (1 - wt) * (1 - we) * a[i0] + wt * (1 - we) * a[i1] + (1 - wt) * we * b[i0] + wt * we * b[i1];
+}
+
+// The surface of the default weights, the gamut edge, kept with the gamut: the corner correction reads it.
+const edgeSurface = (g) => (g.edge ??= new Surface(g, 0, 0));
+
+const CORNER_TOUCH = 0.02;   // the corner correction fades in as c₁ rises from 98 % to 100 % of the gamut edge
+const CORNERS = [[1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1], [1, 0, 1]];
+
+// The six corners of the gamut that lie on the S = 1 surface (red, yellow, green, cyan, blue, magenta): their OKLab
+// hue, lightness, the lightness step of the table there, and how much colourfulness the table falls short of each
+// corner by.
+function cornersOf(g) {
+  if (g.corners) return g.corners;
+  const { NE, ELL } = g, k = { theta: [], ell: [], step: [], short: [] };
+  for (const rgb of CORNERS) {
+    const [x, y, z] = mul3(g.toXyz, rgb);
+    cam16Forward(x, y, z);
+    const ell = outJ, c = outM, theta = oklabHueOf(x, y, z);
+    let j = 1;
+    while (j < NE - 1 && ELL[j] < ell) j++;
+    k.theta.push(theta);
+    k.ell.push(ell);
+    k.step.push(ELL[j] - ELL[j - 1]);
+    k.short.push(c - c1At(edgeSurface(g), theta, ell));
+  }
+  return (g.corners = k);
+}
+
+// c₁(θ, ℓ) of a surface: the table, read bilinearly, with the gamut's six corners made exact. Each corner is a sharp
+// peak of the gamut that falls between the rows and columns of the table, so the bilinear reading cuts its tip off.
+// Within one table cell of a corner, a tent-shaped correction adds what the table falls short by, wherever the
+// surface touches the gamut there, so that S = 1 reaches the corner exactly. Elsewhere, and where the weights keep
+// the surface inside the gamut, it is the table.
+function c1Of(surf, theta, ell) {
+  const c1 = c1At(surf, theta, ell);
+  const g = surf.g, k = cornersOf(g);
+  let tent = 0, add = 0;
+  for (let i = 0; i < 6; i++) {
+    const u = Math.abs(wrap180(theta - k.theta[i])) / g.STEP;
+    const v = Math.abs(ell - k.ell[i]) / k.step[i];
+    if (u >= 1 || v >= 1) continue;
+    const t = (1 - u) * (1 - v);   // the cells of the corners don't overlap
+    tent += t;
+    add += t * k.short[i];
+  }
+  if (tent === 0) return c1;
+  const ratio = c1 / Math.max(c1At(edgeSurface(g), theta, ell), 1e-9);   // 1 where the surface is the gamut edge
+  const touch = clamp((ratio - (1 - CORNER_TOUCH)) / CORNER_TOUCH, 0, 1);
+  return c1 + touch * ratio * add;
 }
 
 // --- conversions ------------------------------------------------------------
@@ -664,9 +714,9 @@ function optionGamut(options) {
 function linearInGamut({ h, s, l }, weights) {
   const ell = ellOfL(clamp(l, 0, 100));
   const theta = thetaOfHue(h / 360);
-  const c = clamp(s, 0, 1) * c1At(surface(weights), theta, ell);
+  const c = clamp(s, 0, 1) * c1Of(surface(weights), theta, ell);
   linearOf(ell, c, theta);
-  // rare points outside the gamut (near black, at the peaks of the primaries, and on the sRGB edge, which the
+  // rare points outside the gamut (near black, next to the corners, and on the sRGB edge, which the
   // table holds as found with a rounded matrix): lower the colourfulness at the same hue and lightness until the
   // colour fits and keeps its hue, instead of clipping channels
   if (!inGamutLin()) fitInside(ell, c, theta);
@@ -708,7 +758,7 @@ function hslOf(rgb, from, weights, gamut, options) {
   if (c < 1e-6 || range <= 1e-12 * Math.max(Math.abs(r), Math.abs(g), Math.abs(b), 1)) return { h: 0, s: 0, l: L };
   const theta = oklabHueOf(x, y, z);
   use(gamut);
-  const c1 = c1At(surface(weights), theta, ell);
+  const c1 = c1Of(surface(weights), theta, ell);
   let s = c1 > 1e-9 ? c / c1 : Infinity;
   if (doClamp) s = clamp(s, 0, 1);
   return { h: 360 * hueOfTheta(theta), s, l: L };

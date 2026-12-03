@@ -341,6 +341,19 @@ float mhslBandAt(int i) { return unpackHalf2x16(MHSL_BAND[i >> 3][(i >> 1) & 3])
 // lightness up to; none if empty), found in the gamut table. There the shader finds the edge by
 // bisection, as the table was made, since bisection can land on the far stretch.
 const vec3 MHSL_SPLIT = vec3(263.5, 264.5, 31.0);
+
+// The six corners of the gamut on the S = 1 surface (red, yellow, green, cyan, blue, magenta): OKLab
+// hue, lightness, the lightness step of the libraries' table there, and how much colourfulness the
+// table falls short of the corner by (mhsl._surface.c1_of).
+const float MHSL_CORNER_TOUCH = 0.02;
+const vec4 MHSL_CORNER[6] = vec4[6](
+  vec4(29.223194, 46.1736758, 0.5, 0.241076923),
+  vec4(109.782808, 94.7128823, 0.05, 0.14464868),
+  vec4(142.511173, 79.1886906, 0.5, 0.661860752),
+  vec4(194.806869, 85.1226576, 0.5, 0.250679483),
+  vec4(264.072934, 25.1709257, 0.5, 0.0600021213),
+  vec4(328.351964, 55.00148, 0.5, 0.068806343)
+);
 // END GENERATED
 
 // --- the transfer curve and the gamut ---------------------------------------------------------------
@@ -754,7 +767,11 @@ vec3 mhslLevels(float sH) {
 // c₁ at one node of the libraries' table, OKLab hue theta and lightness ell, for hue strength levels
 // (from mhslLevels) and lightness strength sL. guess is a nearby node's gamut edge (0 if none yet) and
 // is updated whenever the edge is worked out.
-float mhslC1Node(float theta, float ell, vec3 levels, float sL, inout float guess, inout vec2 hs) {
+// With needEdge, edge comes back with the gamut edge at the node, as the surface of the default weights
+// has it there.
+float mhslC1Node(float theta, float ell, vec3 levels, float sL, inout float guess, inout vec2 hs,
+                 bool needEdge, out float edgeOut) {
+  edgeOut = 0.0;
   if (ell <= 0.0) return 0.0;
   float x = clamp((100.0 - ell) / MHSL_TOP_TAPER, 0.0, 1.0);
   float taper = x * x * (3.0 - 2.0 * x);
@@ -780,7 +797,7 @@ float mhslC1Node(float theta, float ell, vec3 levels, float sL, inout float gues
   // inside the gamut replaces the search for the edge. Without hue strength the soft minimum with the
   // plateau is the plateau itself, to within 5e-7, once the edge lies 10 τ above it. Level 0 without
   // lightness strength is the gamut edge itself, so it always needs the edge.
-  if (la > 0 || sL > 0.0) {
+  if ((la > 0 || sL > 0.0) && !needEdge) {
     float testA = la > 0 ? envA : plateauA + 10.0 * MHSL_TAU;
     float testB = lb > 0 ? envB : plateauB + 10.0 * MHSL_TAU;
     vec2 st = hs;
@@ -796,6 +813,7 @@ float mhslC1Node(float theta, float ell, vec3 levels, float sL, inout float gues
   float edge = mhslGamutEdge(ell, theta, lo, hi, hs, false);
   guess = edge;
   if (edge <= 0.0) return 0.0;
+  edgeOut = edge * taper;
   float logEdge = log(max(edge, 1e-6));
   float logA = la > 0 ? min(envA, logEdge) : logEdge;
   float logB = lb > 0 ? min(envB, logEdge) : logEdge;
@@ -817,37 +835,58 @@ vec3 mhslEllNodes(float ell) {
 
 // Colourfulness at S = 1, c₁, at OKLab hue theta and lightness ell, for these weights. hs comes back
 // with a hue solution near c₁, for the colour worked out next.
-// With MHSL_MATCH_LIBRARIES, and near the blue primary, read as the libraries read their table: from its nodes every 0.25° of
-// hue, each node taking the larger of itself and the next one, so that peaks narrower than a step
-// survive, and bilinear in between. The six nodes are visited in one loop, the middle one first, so
-// each starts from a neighbour's solution.
+// With MHSL_MATCH_LIBRARIES, near the blue primary and near the corners, read as the libraries read
+// their table: from its nodes every 0.25° of hue, each node taking the larger of itself and the next
+// one, so that peaks narrower than a step survive, and bilinear in between. The six nodes are visited
+// in one loop, the middle one first, so each starts from a neighbour's solution.
+// Near the six corners of the gamut, which are sharp peaks that the bilinear reading cuts the tip off,
+// the libraries add what the table falls short by, in a tent one table cell wide, wherever the surface
+// touches the gamut there, so that S = 1 reaches each corner exactly. The shader does the same.
 float mhslC1(float theta, float ell, vec3 weights, inout vec2 hs) {
   if (ell <= 0.0 || ell >= 100.0) return 0.0;
   vec2 st = mhslStrengths(weights);
   vec3 levels = mhslLevels(st.x);
   float guess = 0.0;
   float hue = mod(theta, 360.0);
+  // the corner correction: its tent, summed over the corners (their cells don't overlap)
+  float tent = 0.0;
+  float add = 0.0;
+  for (int k = 0; k < mhslRuntime(6, ell); k++) {
+    vec4 cn = MHSL_CORNER[k];
+    float u = abs(mhslWrap180(hue - cn.x)) / MHSL_THETA_STEP;
+    float w = max(1.0 - u, 0.0) * max(1.0 - abs(ell - cn.y) / cn.z, 0.0);
+    tent += w;
+    add += w * cn.w;
+  }
+  bool corner = tent > 0.0;
   // Where rays leave the gamut and come back in (in sRGB near the blue primary), the edge between two
   // nodes of the table can lie on either stretch, so even the fast mode reads it from the nodes there.
   bool split = hue >= MHSL_SPLIT.x - MHSL_THETA_STEP && hue <= MHSL_SPLIT.y && ell <= MHSL_SPLIT.z;
-  bool nodes = MHSL_MATCH_LIBRARIES != 0 || split;
+  bool nodes = MHSL_MATCH_LIBRARIES != 0 || split || corner;
   float t = hue / MHSL_THETA_STEP;
   float i0 = floor(t);
   vec3 en = mhslEllNodes(ell);
   // mhslC1Node is called from one place, in this loop, so that it is compiled once: at the colour
   // itself, or at the six nodes, (b, a, c) on the lower lightness node, then (c, b, a) on the upper.
   float v[6];
+  float e[6];                          // the gamut edge at the nodes, near a corner
   for (int k = 0; k < mhslRuntime(6, ell); k++) {
     if (k == 1 && !nodes) return v[0];
     int col = k == 0 || k == 4 ? 1 : (k == 1 || k == 5 ? 0 : 2);
     float th = nodes ? (i0 + float(col)) * MHSL_THETA_STEP : hue;
     float el = nodes ? (k < 3 ? en.x : en.y) : ell;
-    v[k] = mhslC1Node(th, el, levels, st.y, guess, hs);
+    v[k] = mhslC1Node(th, el, levels, st.y, guess, hs, corner, e[k]);
   }
   float wt = t - i0;
   float row0 = mix(max(v[1], v[0]), max(v[0], v[2]), wt);
   float row1 = mix(max(v[5], v[4]), max(v[4], v[3]), wt);
-  return mix(row0, row1, en.z);
+  float c1 = mix(row0, row1, en.z);
+  if (!corner) return c1;
+  row0 = mix(max(e[1], e[0]), max(e[0], e[2]), wt);
+  row1 = mix(max(e[5], e[4]), max(e[4], e[3]), wt);
+  float ratio = c1 / max(mix(row0, row1, en.z), 1e-9);   // 1 where the surface is the gamut edge
+  float touch = clamp((ratio - (1.0 - MHSL_CORNER_TOUCH)) / MHSL_CORNER_TOUCH, 0.0, 1.0);
+  return c1 + touch * ratio * add;
 }
 
 float mhslC1(float theta, float ell, vec3 weights) {
@@ -864,8 +903,8 @@ vec3 mhslToGamutLinear(vec3 hsl, vec3 weights) {
   float ell = mhslEllOfL(hsl.z);
   vec2 hs = vec2(theta, 1.0);
   float c = clamp(hsl.y, 0.0, 1.0) * mhslC1(theta, ell, weights, hs);
-  // Usually the colour itself. For the rare points just outside the gamut (near black, at the peaks of
-  // the primaries, and on the sRGB edge, which the table found with a rounded matrix) the libraries lower
+  // Usually the colour itself. For the rare points just outside the gamut (near black, next to the
+  // corners, and on the sRGB edge, which the table found with a rounded matrix) the libraries lower
   // the colourfulness at the same hue and lightness until the colour fits and keeps its hue.
   c = mhslGamutEdge(ell, theta, c, c, hs, true);
   vec3 lin = MHSL_XYZ_TO_RGB * mhslCam16Inverse(ell, c, c > 1e-9 ? hs.x : theta);

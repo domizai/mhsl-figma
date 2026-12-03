@@ -590,6 +590,10 @@ svg {
 
 .matrix-area {
   overflow-x: auto;
+  /* Room for the hover outline, which the scrolling area would otherwise cut off; the negative margin keeps the
+     matrix aligned with the rest. */
+  margin: -3px;
+  padding: 3px;
 }
 .matrix {
   display: grid;
@@ -664,4 +668,50 @@ svg {
   fill: none;
   stroke: currentColor;
   stroke-linecap: round;
+}
+
+/* --- about --- */
+
+.tabs .about-open {
+  margin-left: auto;
+  /* The tab buttons' side padding would push the icon off centre. */
+  padding: 0;
+}
+.about-open .dot {
+  fill: currentColor;
+}
+.about-body {
+  padding: 12px 12px 4px;
+}
+.about-body p,
+.about-footer p {
+  margin: 0 0 12px;
+  user-select: text;
+}
+.about-body h2 {
+  margin: 16px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+.about-footer {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+}
+.about-footer p {
+  margin-bottom: 8px;
+}
+.about-footer p:last-child {
+  margin-bottom: 0;
+}
+.about-body a,
+.about-footer a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--text-tertiary);
+  text-underline-offset: 2px;
+}
+.about-body a:hover,
+.about-footer a:hover {
+  text-decoration-color: currentColor;
 }

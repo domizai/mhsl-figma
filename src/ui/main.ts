@@ -692,8 +692,45 @@ function closeStop() {
 byId('editing-back').addEventListener('click', closeStop);
 byId('editing-done').addEventListener('click', closeStop);
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && editing && !(e.target instanceof HTMLInputElement)) closeStop();
+  if (e.key !== 'Escape' || e.target instanceof HTMLInputElement) return;
+  if (aboutOpen) closeAbout();
+  else if (editing) closeStop();
 });
+
+// --- about --------------------------------------------------------------------------------------------------------
+
+/** The About panel covers the tabs; back returns to the tab it was opened from. */
+let aboutOpen = false;
+
+function openAbout() {
+  aboutOpen = true;
+  byId('tabs').hidden = true;
+  byId('picker').hidden = true;
+  byId('palette').hidden = true;
+  byId('about').hidden = false;
+  byId('about-back').focus();
+  resize();
+}
+
+function closeAbout() {
+  aboutOpen = false;
+  byId('about').hidden = true;
+  byId('tabs').hidden = false;
+  setTab(tab);
+  byId('about-open').focus();
+}
+
+byId('about-open').addEventListener('click', openAbout);
+byId('about-back').addEventListener('click', closeAbout);
+byId('about-version').textContent = `Version ${__VERSION__}`;
+
+// Links open in the browser through Figma; the plugin itself has no network access.
+for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-external]')) {
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    post({ type: 'open', url: a.href });
+  });
+}
 
 // --- Figma ------------------------------------------------------------------------------------------------------
 
@@ -714,7 +751,7 @@ window.addEventListener('message', (e: MessageEvent) => {
 const app = byId('app');
 const MIN_PALETTE_WIDTH = 360;
 const MAX_PALETTE_WIDTH = 1200;
-const windowWidth = () => (tab === 'palette' && !editing ? state.paletteWidth : 256);
+const windowWidth = () => (aboutOpen ? 320 : tab === 'palette' && !editing ? state.paletteWidth : 256);
 const resize = () => post({ type: 'resize', width: windowWidth(), height: app.getBoundingClientRect().height });
 new ResizeObserver(resize).observe(app);
 // Figma's plugin windows have no resize handle: the grip in the Palette tab's corner sets the width. screenX,

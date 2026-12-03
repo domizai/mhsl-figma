@@ -6,6 +6,8 @@ import { exportPalette, loadPalette, savePalette } from './palette';
 import { toDocument } from './profile';
 
 const SETTINGS_KEY = 'settings';
+// The only pages the plugin opens: the About panel's links.
+const LINKS = new Set(['https://domizai.ch/', 'https://mhsl.space/', 'https://github.com/domizai/mpcs']);
 const COLLECTION = 'mHSL';
 
 // The menu command picks the tab the window opens on. The UI sets the size from then on.
@@ -180,6 +182,9 @@ async function handle(msg: ToPlugin) {
       break;
     case 'palette':
       savePalette(msg.palette);
+      break;
+    case 'open':
+      if (LINKS.has(msg.url)) figma.openExternal(msg.url);
       break;
     case 'palette-export':
       await exportPalette(msg.kind, msg.swatches, msg.columns, msg.rows);

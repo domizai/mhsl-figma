@@ -9,6 +9,9 @@
 <nav class="tabs" id="tabs" role="tablist" aria-label="View">
   <button type="button" role="tab" id="tab-picker" data-view="picker" aria-selected="true" aria-controls="picker">Picker</button>
   <button type="button" role="tab" id="tab-palette" data-view="palette" aria-selected="false" aria-controls="palette">Palette</button>
+  <button type="button" class="icon-button about-open" id="about-open" title="About mHSL" aria-label="About mHSL">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.25V11.5"/><circle class="dot" cx="8" cy="5" r="0.5"/></svg>
+  </button>
 </nav>
 <div class="editing-bar" id="editing-bar" hidden>
   <button type="button" class="icon-button" id="editing-back" title="Back to the palette" aria-label="Back to the palette">
@@ -33,7 +36,7 @@
         </button>
       </div>
       <button type="button" class="icon-button" id="eyedropper" title="Pick a colour from the screen" aria-label="Pick a colour from the screen" hidden>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 4.5l2 2M10.8 2.2a1.6 1.6 0 0 1 2.3 0l.7.7a1.6 1.6 0 0 1 0 2.3L12 7l-3-3zM9 4l3 3-6 6H3v-3z"/></svg>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8.37 5.37l3-3a1.6 1.6 0 0 1 2.26 2.26l-3 3"/><path d="M7.23 5.23l3.54 3.54"/><path d="M8.22 6.22l-5.5 5.5L2 14l2.28-.72 5.5-5.5"/></svg>
       </button>
     </div>
   </div>
@@ -113,6 +116,28 @@
 
   <footer class="status" id="status" role="status" aria-live="polite"></footer>
 </main>
+
+<section class="about" id="about" aria-labelledby="about-title" hidden>
+  <div class="editing-bar">
+    <button type="button" class="icon-button" id="about-back" title="Back" aria-label="Back">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
+    </button>
+    <span class="editing-title" id="about-title">About mHSL</span>
+  </div>
+  <div class="about-body">
+    <p>mHSL is a perceptual colour space. In addition to the common HSL inputs, it has three adjustable weights for the perceptual qualities hue, chroma and lightness. mHSL lets you choose the balance between uniformity and reach. Depending on the weights, it gives up gamut reach in favour of perceptual uniformity. Read more in the <a href="https://github.com/domizai/mpcs" data-external>mHSL documentation on GitHub</a>.</p>
+
+    <h2>Choosing the weights</h2>
+    <p>The easiest way to choose the weights is to ask which HSL dimensions you work in. If you are only adjusting the saturation of a single colour, set C = 1 (chroma) and the others to 0. If you are only adjusting hue at fixed S and L, set H = 1 (hue) and the others to 0. And, if you are adjusting lightness for a single hue, set L = 1 (lightness) and the others to 0. If you choose a colour in the hue-lightness (HL) plane, set H and L both to 1, half-way between them in the HCL triangle. If you work in the hue-saturation disc (HC), set H and C to 1. If you work in the chroma-lightness field (CL), set C and L to 1. If you work in all three dimensions, set all to 1. The less C, the less of the gamut s = 1 reaches.</p>
+
+    <h2>The palette</h2>
+    <p>Each colour gets its tints and shades in even steps of lightness. The palette uses fixed weights, not the triangle’s: the steps between colours are blended at (1, 0, 1), where equal steps of saturation are equal steps of colourfulness at every hue and lightness, and the tints and shades are made at (0, 0, 1), where a colour keeps its colourfulness as it gets lighter or darker. Where that would leave sRGB, a colour stops at the gamut edge.</p>
+  </div>
+  <footer class="about-footer">
+    <p>By <a href="https://domizai.ch" data-external>domizai</a></p>
+    <p><a href="https://mhsl.space" data-external>mhsl.space</a> · <a href="https://github.com/domizai/mpcs" data-external>GitHub</a> · <span id="about-version"></span></p>
+  </footer>
+</section>
 
 <section class="palette" id="palette" role="tabpanel" aria-labelledby="tab-palette" hidden>
   <div class="stops" id="stops" role="list" aria-label="Palette colours"></div>

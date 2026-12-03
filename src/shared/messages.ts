@@ -65,6 +65,8 @@ export type ToPlugin =
   | { type: 'create-variable'; name: string; srgb: Rgb; opacity: number; coords: Coords }
   | { type: 'notify'; message: string; error?: boolean }
   | { type: 'palette'; palette: Palette }
+  /** Opens one of the About panel's links in the browser. */
+  | { type: 'open'; url: string }
   | { type: 'palette-export'; kind: PaletteExport; swatches: PaletteSwatch[]; columns: number; rows: number };
 
 export type ToUi =
