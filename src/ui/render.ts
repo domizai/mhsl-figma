@@ -22,11 +22,13 @@ function renderSize(kind: Kind, canvas: HTMLCanvasElement, scale: number): [numb
   return [w, h];
 }
 
-function blit(source: CanvasImageSource, sy: number, w: number, h: number, canvas: HTMLCanvasElement) {
+// A slider's single row is stretched without smoothing: smoothing would blend in the pixels around the row and
+// shade the top and bottom of the track.
+function blit(source: CanvasImageSource, sy: number, w: number, h: number, canvas: HTMLCanvasElement, smooth: boolean) {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingEnabled = smooth;
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, sy, w, h, 0, 0, canvas.width, canvas.height);
 }
@@ -64,7 +66,7 @@ export class JsRenderer implements Renderer {
       }
     }
     ctx.putImageData(image, 0, 0);
-    blit(this.scratch, 0, w, h, canvas);
+    blit(this.scratch, 0, w, h, canvas, !isSlider(kind) || w !== canvas.width);
   }
 }
 
@@ -206,6 +208,6 @@ export class GlRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // The viewport sits at the bottom left of the WebGL canvas, which is the bottom of the image.
-    blit(this.canvas, this.canvas.height - h, w, h, canvas);
+    blit(this.canvas, this.canvas.height - h, w, h, canvas, !isSlider(kind) || w !== canvas.width);
   }
 }

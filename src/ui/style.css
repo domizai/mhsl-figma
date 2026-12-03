@@ -174,9 +174,8 @@ svg {
   height: 100%;
   border-radius: inherit;
 }
-/* A hairline inside the edge, as around Figma's own colour field. */
-.field::after,
-.slider::after {
+/* A hairline inside the edge, as around Figma's own colour field. The sliders show just their colours. */
+.field::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -194,13 +193,14 @@ svg {
   left: 0;
   top: 0;
   z-index: 1;
-  width: 14px;
-  height: 14px;
-  margin: -7px 0 0 -7px;
-  border: 2px solid #fff;
+  /* As Figma's own: a thick white ring around the colour, with a soft shadow. */
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border: 4px solid #fff;
   border-radius: 50%;
   background: var(--colour);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.25);
   pointer-events: none;
   will-change: transform;
 }
@@ -214,14 +214,14 @@ svg {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   min-width: 0;
 }
 .slider-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-right: 7px;
+  padding-right: 8px;
 }
 .slider-label {
   width: 8px;
@@ -230,8 +230,8 @@ svg {
 }
 .slider {
   flex: 1;
-  height: 12px;
-  border-radius: 6px;
+  height: 16px;
+  border-radius: 8px;
 }
 .slider .handle {
   top: 50%;
@@ -276,7 +276,7 @@ svg {
 
 .rows {
   display: grid;
-  grid-template-columns: 40px repeat(3, minmax(0, 1fr)) 24px;
+  grid-template-columns: 28px repeat(3, minmax(0, 1fr)) 24px;
   align-items: center;
   gap: 6px 4px;
 }
@@ -317,7 +317,7 @@ svg {
   width: 100%;
   min-width: 0;
   height: 100%;
-  padding: 0 6px 0 2px;
+  padding: 0 4px 0 2px;
   border: 0;
   background: transparent;
   color: var(--text);
@@ -403,7 +403,8 @@ svg {
   align-items: center;
   gap: 4px;
   height: 40px;
-  padding: 0 8px;
+  /* The same side padding as the panels below, so the tabs and buttons line up with them. */
+  padding: 0 12px;
   border-bottom: 1px solid var(--border);
 }
 .tabs button {
