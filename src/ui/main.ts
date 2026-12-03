@@ -2,8 +2,23 @@
 // JS module for exact colours and the GLSL shader for drawing.
 
 import { decode, fromLinear, normaliseWeights, parseSrgb, to8bit, toHex, toSrgb } from '../../vendor/mhsl/mhsl.js';
-import type { Coords, FieldMode, Hsl, Rgb, SelectionInfo, Settings, Target, ToPlugin, ToUi, Weights } from '../shared/messages';
+import type {
+  Coords,
+  FieldMode,
+  Hsl,
+  Palette,
+  Rgb,
+  SelectionInfo,
+  Settings,
+  Target,
+  ToPlugin,
+  ToUi,
+  View as Tab,
+  Weights,
+} from '../shared/messages';
 import { dependsOn, hslAt, isSlider, pointOf, type Kind } from './geometry';
+import { MAX_STEPS, MAX_TONES } from './palette';
+import { setupPaletteView } from './palette-view';
 import { GlRenderer, JsRenderer, type Renderer } from './render';
 import { setupWeights } from './weights';
 
@@ -34,8 +49,21 @@ let dragging = false;
 /** Edited since the last commit. */
 let dirty = false;
 
+/** The open tab. */
+let tab: Tab = 'picker';
+/** The palette, as on mhsl.space by default; the document's once Figma sends it. */
+let palette: Palette = {
+  stops: (['#1d3557', '#f7694f', '#f4e9b0'] as const).map((hex) => ({ srgb: parseSrgb(hex) as Rgb, coords: null })),
+  steps: 21,
+  tones: 9,
+  longHue: false,
+};
+/** While a palette colour is edited in the picker: which one, and the picker's own colour to go back to. Layers
+ *  aren't touched meanwhile. */
+let editing: { index: number; saved: { hsl: Hsl; weights: Weights; opacity: number } } | null = null;
+
 const coords = (): Coords => ({ ...state.hsl, w: state.weights });
-const canApply = () => !!selection && selection.eligible > selection.blocked;
+const canApply = () => !editing && !!selection && selection.eligible > selection.blocked;
 
 // --- views: the fields and sliders ------------------------------------------------------------------------------
 
@@ -236,6 +264,7 @@ function edit(changes: { hsl?: Partial<Hsl>; weights?: Weights; opacity?: number
   note = null;
   dirty = true;
   refresh();
+  if (editing) palette.stops[editing.index] = { srgb: [...srgb], coords: coords() };
   if (commit) commitEdit();
   else scheduleApply();
 }
@@ -260,6 +289,10 @@ function commitEdit() {
   if (applyFrame) {
     cancelAnimationFrame(applyFrame);
     applyFrame = 0;
+  }
+  if (editing) {
+    savePalette();
+    return;
   }
   if (canApply()) sendApply(true);
   saveSettings();
@@ -340,7 +373,9 @@ function renderStatus() {
   }
   const s = selection;
   const paint = state.target;
-  if (!s || s.count === 0) {
+  if (editing) {
+    el.textContent = 'Changes go to the palette. Layers stay as they are.';
+  } else if (!s || s.count === 0) {
     el.textContent = 'Select layers to colour them.';
   } else if (s.eligible === 0) {
     el.textContent = s.count === 1 ? `This layer can’t take a ${paint}.` : `These layers can’t take a ${paint}.`;
@@ -370,6 +405,10 @@ function setTarget(target: Target) {
 /** Shows the colour of the selection, without changing the layers. */
 function load(info: SelectionInfo) {
   selection = info;
+  if (editing) {
+    renderStatus();
+    return;
+  }
   note = null;
   const c = info.colour;
   if (c && !dragging) {
@@ -547,6 +586,110 @@ function create(type: 'create-style' | 'create-variable') {
 byId('create-style').addEventListener('click', () => create('create-style'));
 byId('create-variable').addEventListener('click', () => create('create-variable'));
 
+// --- the palette ------------------------------------------------------------------------------------------------
+
+const paletteView = setupPaletteView(byId('palette'), {
+  change: (next) => setPalette(next, true),
+  edit: (index) => openStop(index),
+  add: () => {
+    // The picker's own colour, not that of a palette colour being edited.
+    const own = editing ? editing.saved : { hsl: state.hsl, weights: state.weights };
+    const stop = { srgb: [...toSrgb(own.hsl, own.weights)] as Rgb, coords: { ...own.hsl, w: own.weights } };
+    const stops = [...palette.stops, stop];
+    setPalette({ ...palette, stops, steps: Math.max(palette.steps, stops.length) }, true);
+    openStop(stops.length - 1);
+  },
+  copy: (text) => void copy(text),
+  export: (kind, swatches, columns, rows) => post({ type: 'palette-export', kind, swatches, columns, rows }),
+});
+
+function validPalette(p: Palette): boolean {
+  const rgbOk = (c: unknown) => Array.isArray(c) && c.length === 3 && c.every((x) => typeof x === 'number' && x >= 0 && x <= 1);
+  return Array.isArray(p?.stops) && p.stops.length >= 2 && p.stops.every((s) => rgbOk(s?.srgb)) && Number.isFinite(p.steps) && Number.isFinite(p.tones);
+}
+
+function setPalette(next: Palette, save: boolean) {
+  if (!validPalette(next)) return;
+  palette = {
+    stops: next.stops.map((s) => ({ srgb: s.srgb, coords: s.coords && validWeights(s.coords.w) ? s.coords : null })),
+    steps: clamp(Math.round(next.steps), Math.max(2, next.stops.length), MAX_STEPS),
+    tones: clamp(Math.round(next.tones), 0, MAX_TONES),
+    longHue: !!next.longHue,
+  };
+  paletteView.render(palette);
+  if (save) savePalette();
+}
+
+let paletteTimer = 0;
+function savePalette() {
+  clearTimeout(paletteTimer);
+  paletteTimer = window.setTimeout(() => post({ type: 'palette', palette }), 300);
+}
+
+function setTab(next: Tab) {
+  tab = next;
+  byId('picker').hidden = next !== 'picker';
+  byId('palette').hidden = next !== 'palette';
+  for (const b of document.querySelectorAll<HTMLElement>('[data-view]')) b.setAttribute('aria-selected', String(b.dataset.view === next));
+  if (next === 'picker') refresh();
+  else paletteView.render(palette);
+  resize();
+}
+
+for (const b of document.querySelectorAll<HTMLElement>('[data-view]')) {
+  b.addEventListener('click', () => setTab(b.dataset.view as Tab));
+}
+
+/** Edits a palette colour in the picker. */
+function openStop(index: number) {
+  commitEdit();
+  const stop = palette.stops[index];
+  if (!stop) return;
+  if (!editing) editing = { index, saved: { hsl: { ...state.hsl }, weights: [...state.weights], opacity: state.opacity } };
+  editing.index = index;
+  if (stop.coords) {
+    state.hsl = { h: stop.coords.h, s: stop.coords.s, l: stop.coords.l };
+    state.weights = normaliseWeights(stop.coords.w);
+  } else {
+    // Under the picker's weights if they reach the colour, otherwise under 0, 1, 0, which reach every colour.
+    let result = hslOfSrgb(stop.srgb);
+    if (result.note) {
+      state.weights = [...DEFAULT_WEIGHTS];
+      result = hslOfSrgb(stop.srgb);
+    }
+    state.hsl = result.hsl;
+  }
+  note = null;
+  dirty = false;
+  byId('app').classList.add('editing');
+  byId('tabs').hidden = true;
+  byId('editing-bar').hidden = false;
+  byId('editing-title').textContent = `Palette colour ${index + 1}`;
+  setTab('picker');
+}
+
+/** Back to the palette, the picker with its own colour again. */
+function closeStop() {
+  if (!editing) return;
+  commitEdit();
+  const { saved } = editing;
+  editing = null;
+  state.hsl = saved.hsl;
+  state.weights = saved.weights;
+  state.opacity = saved.opacity;
+  byId('app').classList.remove('editing');
+  byId('tabs').hidden = false;
+  byId('editing-bar').hidden = true;
+  if (selection) load(selection);
+  setTab('palette');
+}
+
+byId('editing-back').addEventListener('click', closeStop);
+byId('editing-done').addEventListener('click', closeStop);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && editing && !(e.target instanceof HTMLInputElement)) closeStop();
+});
+
 // --- Figma ------------------------------------------------------------------------------------------------------
 
 window.addEventListener('message', (e: MessageEvent) => {
@@ -554,15 +697,24 @@ window.addEventListener('message', (e: MessageEvent) => {
   if (!msg) return;
   if (msg.type === 'init') {
     restore(msg.settings);
+    if (msg.palette) setPalette(msg.palette, false);
     load(msg.selection);
+    setTab(msg.view);
   } else if (msg.type === 'selection') {
     load(msg.selection);
   }
 });
 
-// Figma sizes the window; follow the content's height.
-const picker = byId('picker');
-new ResizeObserver(() => post({ type: 'resize', height: picker.getBoundingClientRect().height })).observe(picker);
+// Figma sizes the window: as wide as the open tab needs, as high as its content.
+const app = byId('app');
+const windowWidth = () => (tab === 'palette' && !editing ? 480 : 256);
+const resize = () => post({ type: 'resize', width: windowWidth(), height: app.getBoundingClientRect().height });
+new ResizeObserver(resize).observe(app);
+// Switching tabs changes the window's width only once Figma has resized it: lay the picker out again then.
+window.addEventListener('resize', () => {
+  placeHandles();
+  scheduleRender();
+});
 
 // Redraw at the new resolution when the window moves to a screen with another pixel density.
 function watchPixelRatio() {
@@ -578,5 +730,6 @@ function watchPixelRatio() {
 }
 watchPixelRatio();
 
+paletteView.render(palette);
 refresh();
 post({ type: 'ready' });

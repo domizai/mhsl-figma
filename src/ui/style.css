@@ -394,3 +394,250 @@ svg {
 .status.warning {
   color: var(--text-warning);
 }
+
+/* --- tabs and the editing bar --- */
+
+.tabs,
+.editing-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 40px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.tabs button {
+  height: 24px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 500;
+  cursor: default;
+}
+.tabs button:hover {
+  color: var(--text);
+}
+.tabs button[aria-selected='true'] {
+  background: var(--bg-secondary);
+  color: var(--text);
+}
+.editing-bar .editing-title {
+  flex: 1;
+  font-weight: 500;
+}
+.editing-bar .icon-button svg {
+  stroke-width: 1.25;
+}
+.button.primary {
+  flex: none;
+  border-color: transparent;
+  background: var(--figma-color-bg-brand, #0d99ff);
+  color: var(--figma-color-text-onbrand, #fff);
+}
+.button.primary:hover {
+  background: var(--figma-color-bg-brand-hover, #007be5);
+}
+
+/* Editing a palette colour: no layers, no opacity, no saving. */
+.app.editing .segmented[aria-label='Paint'],
+.app.editing #opacity-box,
+.app.editing .save {
+  display: none;
+}
+.app.editing #hex-box {
+  grid-column: span 3;
+}
+.app.editing .status {
+  margin-top: 0;
+}
+
+/* --- the palette tab --- */
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 12px 0;
+}
+
+.stops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.stop,
+.stop-add {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 48px;
+  touch-action: none;
+  cursor: default;
+}
+.stop-swatch {
+  width: 48px;
+  height: 48px;
+  border-radius: 5px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+.stop:hover .stop-swatch {
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1), 0 0 0 1px var(--border);
+}
+.stop-hex {
+  color: var(--text-secondary);
+  font-size: 10px;
+  line-height: 12px;
+  letter-spacing: 0.02em;
+}
+.stop.dragging {
+  z-index: 2;
+  opacity: 0.85;
+  pointer-events: none;
+}
+.stop.drop-before::before,
+.stop.drop-after::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 48px;
+  border-radius: 1px;
+  background: var(--border-selected);
+}
+.stop.drop-before::before {
+  left: -5px;
+}
+.stop.drop-after::after {
+  right: -5px;
+}
+.stop-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: none;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--bg);
+  color: var(--icon-secondary);
+  cursor: default;
+}
+.stop:hover .stop-remove,
+.stop:focus-within .stop-remove {
+  display: grid;
+}
+.stop-remove:hover {
+  color: var(--icon);
+}
+.stop-remove svg,
+.stop-add svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+.stop-remove svg {
+  width: 10px;
+  height: 10px;
+  stroke-width: 1.5;
+}
+.stop-add {
+  justify-content: center;
+  height: 48px;
+  padding: 0;
+  border: 1px dashed var(--border-strong, var(--text-tertiary));
+  border-radius: 5px;
+  background: transparent;
+  color: var(--icon-secondary);
+}
+.stop-add:hover {
+  background: var(--bg-hover);
+  color: var(--icon);
+}
+.stop-add svg {
+  width: 16px;
+  height: 16px;
+}
+
+.palette-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  color: var(--text-secondary);
+}
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.setting .input {
+  width: 44px;
+}
+.setting .input input {
+  padding-left: 8px;
+}
+.setting.checkbox input {
+  margin: 0;
+  accent-color: var(--figma-color-bg-brand, #0d99ff);
+}
+
+.matrix-area {
+  overflow-x: auto;
+}
+.matrix {
+  display: grid;
+  grid-template-columns: repeat(var(--columns), var(--cell));
+  grid-template-rows: repeat(var(--rows), var(--cell));
+  gap: 2px;
+  width: max-content;
+}
+.matrix-cell {
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  cursor: copy;
+}
+.matrix-cell:hover {
+  box-shadow: 0 0 0 1px var(--bg), 0 0 0 2px var(--text);
+  position: relative;
+  z-index: 1;
+}
+
+.matrix-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 16px;
+  color: var(--text-secondary);
+}
+.matrix-info .info-swatch {
+  display: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+.matrix-info .info-name {
+  color: var(--text);
+}
+.matrix-info.active .info-swatch {
+  display: block;
+}
+.matrix-info.active .info-hint {
+  display: none;
+}
+
+.palette-export {
+  display: flex;
+  gap: 6px;
+  margin: 0 -12px;
+  padding: 12px;
+  border-top: 1px solid var(--border);
+}

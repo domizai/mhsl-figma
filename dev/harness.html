@@ -6,7 +6,7 @@
 <!-- Runs dist/ui.html outside Figma, with a mock of the main thread. Build first, then serve the project root. -->
 <style>
   body { display: flex; gap: 24px; margin: 16px; background: #e5e5e5; font: 12px/1.4 system-ui, sans-serif; }
-  iframe { width: 256px; height: 560px; border: 0; border-radius: 8px; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.18); }
+  iframe { flex: none; width: 256px; height: 560px; border: 0; border-radius: 8px; background: #fff; box-shadow: 0 2px 14px rgba(0, 0, 0, 0.18); }
   .panel { display: flex; flex-direction: column; gap: 6px; width: 380px; }
   .panel button { text-align: left; }
   .layers { display: flex; gap: 6px; }
@@ -93,13 +93,27 @@ window.addEventListener('message', (e) => {
   const msg = e.data.pluginMessage;
   switch (msg.type) {
     case 'ready':
-      send({ type: 'init', settings: JSON.parse(localStorage.getItem('mhsl-settings') || 'null'), selection: info() });
+      send({
+        type: 'init',
+        settings: JSON.parse(localStorage.getItem('mhsl-settings') || 'null'),
+        selection: info(),
+        palette: JSON.parse(localStorage.getItem('mhsl-palette') || 'null'),
+        view: new URLSearchParams(location.search).get('view') === 'palette' ? 'palette' : 'picker',
+      });
       break;
     case 'resize':
+      ui.style.width = `${Math.ceil(msg.width)}px`;
       ui.style.height = `${Math.ceil(msg.height)}px`;
       break;
     case 'settings':
       localStorage.setItem('mhsl-settings', JSON.stringify(msg.settings));
+      break;
+    case 'palette':
+      localStorage.setItem('mhsl-palette', JSON.stringify(msg.palette));
+      log('palette saved: ' + msg.palette.stops.length + ' colours, ' + msg.palette.steps + ' steps, ' + msg.palette.tones + ' tones');
+      break;
+    case 'palette-export':
+      log(`palette-export ${msg.kind}: ${msg.swatches.length} swatches, ${msg.columns}×${msg.rows}, first ${msg.swatches[0].name} ${msg.swatches[0].hex}`);
       break;
     case 'target':
       target = msg.target;

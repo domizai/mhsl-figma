@@ -5,7 +5,19 @@
 <style>/* STYLES */</style>
 </head>
 <body>
-<main class="picker" id="picker">
+<div class="app" id="app">
+<nav class="tabs" id="tabs" role="tablist" aria-label="View">
+  <button type="button" role="tab" id="tab-picker" data-view="picker" aria-selected="true" aria-controls="picker">Picker</button>
+  <button type="button" role="tab" id="tab-palette" data-view="palette" aria-selected="false" aria-controls="palette">Palette</button>
+</nav>
+<div class="editing-bar" id="editing-bar" hidden>
+  <button type="button" class="icon-button" id="editing-back" title="Back to the palette" aria-label="Back to the palette">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
+  </button>
+  <span class="editing-title" id="editing-title">Palette colour</span>
+  <button type="button" class="button primary" id="editing-done">Done</button>
+</div>
+<main class="picker" id="picker" role="tabpanel" aria-labelledby="tab-picker">
   <div class="toolbar">
     <div class="segmented" role="radiogroup" aria-label="Paint">
       <button type="button" role="radio" data-target="fill" aria-checked="true">Fill</button>
@@ -59,7 +71,7 @@
   </div>
 
   <div class="rows">
-    <span class="row-label" title="mHSL coordinates: hue, saturation, lightness">mHSL</span>
+    <span class="row-label" title="mHSL coordinates: hue, saturation, lightness">HSL</span>
     <label class="input"><span class="prefix">H</span><input id="in-h" inputmode="decimal" aria-label="Hue, 0 to 360"></label>
     <label class="input"><span class="prefix">S</span><input id="in-s" inputmode="decimal" aria-label="Saturation, 0 to 100 %"></label>
     <label class="input"><span class="prefix">L</span><input id="in-l" inputmode="decimal" aria-label="Lightness, 0 to 100"></label>
@@ -67,7 +79,7 @@
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>
     </button>
 
-    <span class="row-label" title="Weights: hue, chroma, lightness. Only their ratios matter.">Weights</span>
+    <span class="row-label" title="Weights: hue, chroma, lightness. Only their ratios matter.">HCL</span>
     <label class="input"><span class="prefix">H</span><input id="in-wh" inputmode="decimal" aria-label="Hue weight, 0 to 1"></label>
     <label class="input"><span class="prefix">C</span><input id="in-wc" inputmode="decimal" aria-label="Chroma weight, 0 to 1"></label>
     <label class="input"><span class="prefix">L</span><input id="in-wl" inputmode="decimal" aria-label="Lightness weight, 0 to 1"></label>
@@ -84,8 +96,8 @@
     </button>
 
     <span class="row-label">Hex</span>
-    <label class="input span-2"><span class="swatch" aria-hidden="true"></span><input id="in-hex" spellcheck="false" autocomplete="off" aria-label="Hex code"></label>
-    <label class="input"><input id="in-opacity" class="end" inputmode="decimal" aria-label="Opacity, 0 to 100 %"></label>
+    <label class="input span-2" id="hex-box"><span class="swatch" aria-hidden="true"></span><input id="in-hex" spellcheck="false" autocomplete="off" aria-label="Hex code"></label>
+    <label class="input" id="opacity-box"><input id="in-opacity" class="end" inputmode="decimal" aria-label="Opacity, 0 to 100 %"></label>
     <button type="button" class="icon-button" id="copy-hex" title="Copy hex code" aria-label="Copy hex code">
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>
     </button>
@@ -101,6 +113,28 @@
 
   <footer class="status" id="status" role="status" aria-live="polite"></footer>
 </main>
+
+<section class="palette" id="palette" role="tabpanel" aria-labelledby="tab-palette" hidden>
+  <div class="stops" id="stops" role="list" aria-label="Palette colours"></div>
+
+  <div class="palette-settings">
+    <label class="setting">Steps <span class="input"><input id="in-steps" inputmode="numeric" aria-label="Steps"></span></label>
+    <label class="setting">Tints and shades <span class="input"><input id="in-tones" inputmode="numeric" aria-label="Tints and shades"></span></label>
+    <label class="setting checkbox"><input type="checkbox" id="in-long-hue"> Long way round the hue circle</label>
+  </div>
+
+  <div class="matrix-area">
+    <div class="matrix" id="matrix" role="group" aria-label="Palette colours with their tints and shades. Click one to copy its hex code."></div>
+  </div>
+  <div class="matrix-info" id="matrix-info"><span class="info-swatch"></span><span class="info-name"></span><span class="info-hex"></span><span class="info-hint">Click a swatch to copy its hex code.</span></div>
+
+  <div class="palette-export">
+    <button type="button" class="button" data-export="variables">Create variables</button>
+    <button type="button" class="button" data-export="styles">Create styles</button>
+    <button type="button" class="button" data-export="canvas">Add to canvas</button>
+  </div>
+</section>
+</div>
 <script>/* SCRIPT */</script>
 </body>
 </html>

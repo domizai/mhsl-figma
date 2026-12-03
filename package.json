@@ -9,8 +9,9 @@
     "typecheck": "tsc -p tsconfig.json && tsc -p src/ui/tsconfig.json",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "check": "npm run typecheck && npm run lint && npm run build",
-    "harness": "python3 -m http.server 5178 --bind 127.0.0.1"
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "harness": "python3 -m http.server 5178 --bind 127.0.0.1",
+    "test": "node --test 'test/*.test.ts'"
   },
   "author": "",
   "license": "",
@@ -22,5 +23,6 @@
     "eslint": "^9.39.4",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.57.1"
-  }
+  },
+  "type": "module"
 }

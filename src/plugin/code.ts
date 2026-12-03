@@ -1,14 +1,16 @@
 // Figma's main thread: talks to the document. The UI does all mHSL maths and sends plain sRGB.
 
-import type { Coords, Rgb, Settings, Target, ToPlugin, ToUi } from '../shared/messages';
+import type { Coords, Rgb, Settings, Target, ToPlugin, ToUi, View } from '../shared/messages';
 import { activePaint, colourKey, readSelection, storeCoords, writeColour } from './paints';
+import { exportPalette, loadPalette, savePalette } from './palette';
 import { toDocument } from './profile';
 
-const WIDTH = 256;
 const SETTINGS_KEY = 'settings';
 const COLLECTION = 'mHSL';
 
-figma.showUI(__html__, { width: WIDTH, height: 560, themeColors: true });
+// The menu command picks the tab the window opens on. The UI sets the size from then on.
+const view: View = figma.command === 'palette' ? 'palette' : 'picker';
+figma.showUI(__html__, { width: view === 'palette' ? 480 : 256, height: 560, themeColors: true });
 
 const post = (msg: ToUi) => figma.ui.postMessage(msg);
 
@@ -151,11 +153,11 @@ async function handle(msg: ToPlugin) {
     case 'ready': {
       const settings = ((await figma.clientStorage.getAsync(SETTINGS_KEY)) ?? null) as Partial<Settings> | null;
       if (settings?.target === 'fill' || settings?.target === 'stroke') target = settings.target;
-      post({ type: 'init', settings, selection: readSelection(target) });
+      post({ type: 'init', settings, selection: readSelection(target), palette: loadPalette(), view });
       break;
     }
     case 'resize':
-      figma.ui.resize(WIDTH, Math.max(100, Math.ceil(msg.height)));
+      figma.ui.resize(Math.ceil(msg.width), Math.max(100, Math.ceil(msg.height)));
       break;
     case 'target':
       target = msg.target;
@@ -175,6 +177,12 @@ async function handle(msg: ToPlugin) {
       break;
     case 'notify':
       figma.notify(msg.message, { error: msg.error });
+      break;
+    case 'palette':
+      savePalette(msg.palette);
+      break;
+    case 'palette-export':
+      await exportPalette(msg.kind, msg.swatches, msg.columns, msg.rows);
       break;
   }
 }

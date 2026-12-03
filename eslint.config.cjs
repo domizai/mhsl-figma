@@ -32,6 +32,6 @@ module.exports = tseslint.config(
     },
   },
   {
-    ignores: ['dist', 'vendor', 'dev', 'build.mjs', 'eslint.config.js'],
+    ignores: ['dist', 'vendor', 'dev', 'mpcs', 'test', 'build.mjs', 'eslint.config.cjs'],
   },
 )

@@ -11,6 +11,16 @@ What it does:
 - Copies the colour as hex, CSS `rgb()` or mHSL code for the JS module.
 - Has an eyedropper where the browser supports the EyeDropper API.
 
+The **Palette** tab makes palettes the way mhsl.space does: two or more colours blended in even steps, each with its tints and shades, shown as the same matrix.
+
+- Click a colour to edit it in the picker (Done or Escape goes back; layers aren't touched meanwhile). The + tile adds the picker's colour. Drag a colour, or press Alt and an arrow key, to move it; the cross or Delete removes it.
+- Click a swatch in the matrix to copy its hex code.
+- *Create variables* puts the matrix into a collection called `mHSL palette`, one group per blended colour (`01/base`, `01/dark-1`, `01/light-1`, as in the site's exports). *Create styles* does the same under `mHSL palette/…`. Exporting again updates these by name.
+- *Add to canvas* places the matrix as a frame of named swatches, bound to the palette's variables if they exist.
+- The palette is stored in the document, so it stays with the file.
+
+The plugin menu has *Colour picker* and *Palette*, each opening on its tab.
+
 ## Setup
 
 Needs Node.js and the Figma desktop app.
@@ -25,7 +35,7 @@ npm run build
 
 In Figma: *Plugins → Development → Import plugin from manifest…* and choose `manifest.json`. While working on it, `npm run watch` rebuilds on every change; rerun the plugin in Figma to pick it up.
 
-`npm run check` typechecks, lints and builds.
+`npm run check` typechecks, lints, runs the tests and builds. `npm test` runs the palette tests: those of mhsl.space, against the plugin's port.
 
 ## Trying the UI in a browser
 
@@ -41,6 +51,7 @@ Then open <http://localhost:5178/dev/harness.html>.
 
 - `src/plugin/` runs on Figma's main thread: selection, paints, undo, styles, variables, settings. It knows nothing about mHSL and receives plain sRGB from the UI.
 - `src/ui/` is the plugin window. Colours come from the mHSL JS module; the fields and sliders are drawn by the mHSL shader on WebGL2. A canvas is redrawn only when something it shows changes, and fields render at half resolution during a drag and catch up when it ends. Until the shader has compiled (or where WebGL2 is missing), the JS module draws instead.
+- `src/ui/palette.ts` is the palette maths, ported from `site/src/palette.js` and `site/components/palette-matrix.js` in mpcs. `src/ui/palette-view.ts` is the Palette tab, `src/plugin/palette.ts` stores and exports the palette.
 - `src/shared/messages.ts` defines the messages between the two.
 - `build.mjs` bundles both with esbuild and inlines the UI into `dist/ui.html`, since Figma loads the UI as a single HTML string and the plugin has no network access.
 

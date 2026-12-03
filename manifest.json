@@ -14,5 +14,15 @@
     "allowedDomains": [
       "none"
     ]
-  }
+  },
+  "menu": [
+    {
+      "name": "Colour picker",
+      "command": "picker"
+    },
+    {
+      "name": "Palette",
+      "command": "palette"
+    }
+  ]
 }

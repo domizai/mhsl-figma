@@ -24,6 +24,18 @@ export type Settings = {
   target: Target;
 };
 
+/** A colour of the palette: its exact sRGB, and the coordinates it was picked with, if it was. */
+export type PaletteStop = { srgb: Rgb; coords: Coords | null };
+/** The palette, stored in the document: its colours, the blended steps between them, and the tints and shades of
+ *  each step. */
+export type Palette = { stops: PaletteStop[]; steps: number; tones: number; longHue: boolean };
+/** One swatch of the palette's matrix, for exporting. column and row are 1-based. */
+export type PaletteSwatch = { name: string; srgb: Rgb; hex: string; dark: boolean; column: number; row: number };
+export type PaletteExport = 'variables' | 'styles' | 'canvas';
+
+/** The window's two tabs; the plugin's menu commands open one or the other. */
+export type View = 'picker' | 'palette';
+
 export type SelectionInfo = {
   target: Target;
   /** Selected layers. */
@@ -42,15 +54,17 @@ export type SelectionInfo = {
 
 export type ToPlugin =
   | { type: 'ready' }
-  | { type: 'resize'; height: number }
+  | { type: 'resize'; width: number; height: number }
   | { type: 'target'; target: Target }
   | { type: 'settings'; settings: Settings }
   /** commit: the end of a drag or an edit; makes an undo step and stores the coordinates on the layers. */
   | { type: 'apply'; target: Target; srgb: Rgb; opacity: number; coords: Coords; commit: boolean }
   | { type: 'create-style'; name: string; srgb: Rgb; opacity: number; coords: Coords }
   | { type: 'create-variable'; name: string; srgb: Rgb; opacity: number; coords: Coords }
-  | { type: 'notify'; message: string; error?: boolean };
+  | { type: 'notify'; message: string; error?: boolean }
+  | { type: 'palette'; palette: Palette }
+  | { type: 'palette-export'; kind: PaletteExport; swatches: PaletteSwatch[]; columns: number; rows: number };
 
 export type ToUi =
-  | { type: 'init'; settings: Partial<Settings> | null; selection: SelectionInfo }
+  | { type: 'init'; settings: Partial<Settings> | null; selection: SelectionInfo; palette: Palette | null; view: View }
   | { type: 'selection'; selection: SelectionInfo };
