@@ -26,6 +26,7 @@ function mockFigma({ command = 'picker' } = {}) {
   const out = [];
   const notes = [];
   const opened = [];
+  const sizes = [];
   const cols = [];
   const vars = [];
   const styles = [];
@@ -49,7 +50,7 @@ function mockFigma({ command = 'picker' } = {}) {
     root,
     currentPage: { selection: [], on: (type, cb) => type === 'nodechange' && (nodeChange = cb), off() {}, appendChild() {} },
     showUI() {},
-    ui: { postMessage: (m) => out.push(m), onmessage: null, resize() {} },
+    ui: { postMessage: (m) => out.push(m), onmessage: null, resize: (w, h) => sizes.push([w, h]) },
     on() {},
     notify: (m) => notes.push(m),
     commitUndo: () => commits++,
@@ -75,7 +76,7 @@ function mockFigma({ command = 'picker' } = {}) {
     figma.ui.onmessage(m);
     for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
   };
-  return { figma, send, out, notes, opened, cols, vars, styles, created, data, mixed, root, commits: () => commits, nodeChange: (e) => nodeChange(e) };
+  return { figma, send, out, notes, opened, sizes, cols, vars, styles, created, data, mixed, root, commits: () => commits, nodeChange: (e) => nodeChange(e) };
 }
 
 const coords = { h: 30, s: 0.5, l: 60, w: [0, 1, 0] };
@@ -238,4 +239,11 @@ test('opens only the About panel’s links', async () => {
   await m.send({ type: 'open', url: 'https://mhsl.space/' });
   await m.send({ type: 'open', url: 'https://example.com/' });
   eq(m.opened, ['https://mhsl.space/']);
+});
+
+test('sizes the window to the content, down to the collapsed row', async () => {
+  const m = mockFigma();
+  await m.send({ type: 'resize', width: 256, height: 40 });
+  await m.send({ type: 'resize', width: 480.4, height: 612.2 });
+  assert.deepEqual(m.sizes.map((s) => [...s]), [[256, 40], [481, 613]]);
 });

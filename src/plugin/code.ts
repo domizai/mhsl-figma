@@ -160,7 +160,8 @@ async function handle(msg: ToPlugin) {
       break;
     }
     case 'resize':
-      figma.ui.resize(Math.ceil(msg.width), Math.max(100, Math.ceil(msg.height)));
+      // As high as the content; 40 is the collapsed row.
+      figma.ui.resize(Math.ceil(msg.width), Math.max(40, Math.ceil(msg.height)));
       break;
     case 'target':
       target = msg.target;

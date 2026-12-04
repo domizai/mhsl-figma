@@ -27,6 +27,8 @@ export type Settings = {
   target: Target;
   /** The width of the window on the Palette tab, which you can drag. */
   paletteWidth: number;
+  /** The window is collapsed to one row. */
+  collapsed: boolean;
 };
 
 /** A colour of the palette: its exact values in the palette's gamut, and the coordinates it was picked with, if it

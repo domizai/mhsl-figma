@@ -44,6 +44,7 @@ const state = {
   mode: 'hl' as FieldMode,
   target: 'fill' as Target,
   paletteWidth: 480,
+  collapsed: false,
 };
 /** The current colour as the document's values, in its gamut. */
 let channels: Rgb = toChannels(state.hsl, state.weights);
@@ -387,6 +388,10 @@ const defaultName = () => `H${Math.round(state.hsl.h)} S${Math.round(state.hsl.s
 function renderStatus() {
   const el = byId('status');
   el.classList.toggle('warning', !!note);
+  // Collapsed, the status line isn't shown: the hex field carries the warning.
+  const miniBox = byId('mini-hex').closest('.input') as HTMLElement;
+  miniBox.classList.toggle('warning', !!note);
+  miniBox.title = note ?? '';
   if (note) {
     el.textContent = note;
     return;
@@ -453,7 +458,8 @@ function validWeights(w: unknown): w is Weights {
 
 function restore(settings: Partial<Settings> | null) {
   if (!settings) return;
-  const { hsl, weights, opacity, mode, target, paletteWidth } = settings;
+  const { hsl, weights, opacity, mode, target, paletteWidth, collapsed } = settings;
+  state.collapsed = collapsed === true;
   if (typeof paletteWidth === 'number' && Number.isFinite(paletteWidth)) {
     state.paletteWidth = clamp(Math.round(paletteWidth), MIN_PALETTE_WIDTH, MAX_PALETTE_WIDTH);
     paletteView.setWidth(state.paletteWidth);
@@ -473,8 +479,8 @@ function saveSettings() {
   saveTimer = window.setTimeout(() => {
     // While a palette colour is edited, the picker's own colour is the one to remember, not the palette's.
     const { hsl, weights, opacity } = editing ? editing.saved : state;
-    const { mode, target, paletteWidth } = state;
-    post({ type: 'settings', settings: { hsl, weights, opacity, mode, target, paletteWidth } });
+    const { mode, target, paletteWidth, collapsed } = state;
+    post({ type: 'settings', settings: { hsl, weights, opacity, mode, target, paletteWidth, collapsed } });
   }, 300);
 }
 
@@ -580,11 +586,12 @@ byId('copy-rgb').addEventListener('click', () => {
     gamutName() === 'display-p3' ? `color(display-p3 ${channels.map((c) => num(c, 4)).join(' ')}${slash})` : `rgb(${rgb8().join(' ')}${slash})`,
   );
 });
-byId('copy-hex').addEventListener('click', () => {
+function copyHex() {
   const a = alpha();
   const aa = a === null ? '' : Math.round(a * 255).toString(16).padStart(2, '0').toUpperCase();
   void copy(`#${hex()}${aa}`);
-});
+}
+byId('copy-hex').addEventListener('click', copyHex);
 
 const eyedropper = byId<HTMLButtonElement>('eyedropper');
 if ('EyeDropper' in window) {
@@ -761,6 +768,60 @@ function outsideSrgb(): string {
   return s.inside ? '' : ` Outside sRGB: sRGB screens show it as ${s.hex.toUpperCase()}.`;
 }
 
+// --- collapsed ----------------------------------------------------------------------------------------------------
+
+// Collapsed, the window is one row: the colour, its hex code, the mode and a button to expand it. The row follows the
+// selection, and a hex code typed there is applied like one typed in the picker. Only offered from the tabs, so
+// never while a palette colour is edited or About is open.
+const miniHex = byId<HTMLInputElement>('mini-hex');
+fields.push({ input: miniHex, format: hex });
+miniHex.addEventListener('focus', () => miniHex.select());
+miniHex.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') miniHex.blur();
+  else if (e.key === 'Escape') {
+    miniHex.value = hex();
+    miniHex.blur();
+  }
+});
+miniHex.addEventListener('change', () => {
+  const rgb = parseSrgb(miniHex.value) as Rgb | null;
+  if (rgb) setFromRgb(rgb, true);
+  else invalid(miniHex);
+  miniHex.value = hex();
+});
+miniHex.addEventListener('blur', () => {
+  miniHex.value = hex();
+});
+byId('mini-swatch').addEventListener('click', copyHex);
+
+function collapse() {
+  state.collapsed = true;
+  byId('tabs').hidden = true;
+  byId('picker').hidden = true;
+  byId('palette').hidden = true;
+  byId('mini').hidden = false;
+  refresh();
+  resize();
+  saveSettings();
+}
+
+function expand() {
+  state.collapsed = false;
+  byId('mini').hidden = true;
+  byId('tabs').hidden = false;
+  setTab(tab);
+  saveSettings();
+}
+
+byId('collapse').addEventListener('click', () => {
+  collapse();
+  byId('expand').focus();
+});
+byId('expand').addEventListener('click', () => {
+  expand();
+  byId('collapse').focus();
+});
+
 // --- about --------------------------------------------------------------------------------------------------------
 
 /** The About panel covers the tabs; back returns to the tab it was opened from. */
@@ -808,6 +869,7 @@ window.addEventListener('message', (e: MessageEvent) => {
     setPalette(msg.palette ?? palette, false);
     load(msg.selection);
     setTab(msg.view);
+    if (state.collapsed) collapse();
   } else if (msg.type === 'selection') {
     if (msg.gamut !== gamutName()) setGamut(msg.gamut);
     load(msg.selection);
@@ -818,7 +880,7 @@ window.addEventListener('message', (e: MessageEvent) => {
 const app = byId('app');
 const MIN_PALETTE_WIDTH = 360;
 const MAX_PALETTE_WIDTH = 1200;
-const windowWidth = () => (aboutOpen ? 320 : tab === 'palette' && !editing ? state.paletteWidth : 256);
+const windowWidth = () => (state.collapsed ? 256 : aboutOpen ? 320 : tab === 'palette' && !editing ? state.paletteWidth : 256);
 const resize = () => post({ type: 'resize', width: windowWidth(), height: app.getBoundingClientRect().height });
 new ResizeObserver(resize).observe(app);
 // Figma's plugin windows have no resize handle: the grip in the Palette tab's corner sets the width. screenX,

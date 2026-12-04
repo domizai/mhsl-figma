@@ -13,7 +13,18 @@
   <button type="button" class="icon-button about-open" id="about-open" title="About mHSL" aria-label="About mHSL">
     <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.25V11.5"/><circle class="dot" cx="8" cy="5" r="0.5"/></svg>
   </button>
+  <button type="button" class="icon-button" id="collapse" title="Collapse" aria-label="Collapse the picker">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5v3h3M6.5 12.5v-3h-3"/></svg>
+  </button>
 </nav>
+<div class="mini" id="mini" hidden>
+  <button type="button" class="mini-swatch" id="mini-swatch" title="Copy hex code" aria-label="Copy hex code"></button>
+  <label class="input mini-hex"><span class="prefix">#</span><input id="mini-hex" spellcheck="false" autocomplete="off" aria-label="Hex code"></label>
+  <span class="gamut-label"></span>
+  <button type="button" class="icon-button" id="expand" title="Expand" aria-label="Expand the picker">
+    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 3.5h3v3M6.5 12.5h-3v-3"/></svg>
+  </button>
+</div>
 <div class="editing-bar" id="editing-bar" hidden>
   <button type="button" class="icon-button" id="editing-back" title="Back to the palette" aria-label="Back to the palette">
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
