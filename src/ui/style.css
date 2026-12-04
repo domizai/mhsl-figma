@@ -325,10 +325,6 @@ svg {
   letter-spacing: inherit;
   user-select: text;
 }
-.input input.end {
-  padding-left: 6px;
-  text-align: right;
-}
 .input input::placeholder {
   color: var(--text-tertiary);
 }

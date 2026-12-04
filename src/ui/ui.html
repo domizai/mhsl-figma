@@ -102,7 +102,7 @@
 
     <span class="row-label">Hex</span>
     <label class="input span-2" id="hex-box"><span class="swatch" aria-hidden="true"></span><input id="in-hex" spellcheck="false" autocomplete="off" aria-label="Hex code"></label>
-    <label class="input" id="opacity-box"><input id="in-opacity" class="end" inputmode="decimal" aria-label="Opacity, 0 to 100 %"></label>
+    <label class="input" id="opacity-box"><span class="prefix">A</span><input id="in-opacity" inputmode="decimal" aria-label="Opacity, 0 to 100 %"></label>
     <button type="button" class="icon-button" id="copy-hex" title="Copy hex code" aria-label="Copy hex code">
       <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/></svg>
     </button>
@@ -130,7 +130,7 @@
     <p>mHSL (modulated HSL) is a perceptual colour space. In addition to the common HSL inputs, it has three adjustable weights for the perceptual qualities hue, chroma and lightness. mHSL lets you choose the balance between uniformity and reach. Depending on the weights, it gives up gamut reach in favour of perceptual uniformity. Read more in the <a href="https://github.com/domizai/mpcs" data-external>mHSL documentation on GitHub</a>.</p>
 
     <h2>Choosing the weights</h2>
-    <p>The easiest way to choose the weights is to ask which HSL dimensions you work in. If you are only adjusting the saturation of a single colour, set C = 1 (chroma) and the others to 0. If you are only adjusting hue at fixed S and L, set H = 1 (hue) and the others to 0. And, if you are adjusting lightness for a single hue, set L = 1 (lightness) and the others to 0. If you choose a colour in the hue-lightness (HL) plane, set H and L both to 1, half-way between them in the HCL triangle. If you work in the hue-saturation disc (HC), set H and C to 1. If you work in the chroma-lightness field (CL), set C and L to 1. If you work in all three dimensions, set all to 1. The less C, the less of the gamut s = 1 reaches.</p>
+    <p>The easiest way to choose the weights is to ask which HSL dimensions you work in. If you are only adjusting the saturation of a single colour, set C = 1 (chroma) and the others to 0. If you are only adjusting hue at fixed S and L, set H = 1 (hue) and the others to 0. And, if you are adjusting lightness for a single hue, set L = 1 (lightness) and the others to 0. If you choose a colour in the hue-lightness plane, set H and L both to 1, half-way between them in the HCL triangle. If you work in the hue-saturation disc, set H and C to 1. If you work in the chroma-lightness field, set C and L to 1. If you work in all three dimensions, set all to 1. The less C, the less of the gamut s = 1 reaches.</p>
 
     <h2>The palette</h2>
     <p>Each colour gets its tints and shades in even steps of lightness. The palette uses fixed weights: the steps between colours are blended at (1, 0, 1), where equal steps of saturation are equal steps of colourfulness at every hue and lightness, and the tints and shades are made at (0, 0, 1), where a colour keeps its colourfulness as it gets lighter or darker. A colour that would leave the gamut (sRGB or Display P3) stops at its edge.</p>
