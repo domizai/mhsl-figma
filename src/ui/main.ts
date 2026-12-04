@@ -697,7 +697,7 @@ function openStop(index: number) {
   byId('app').classList.add('editing');
   byId('tabs').hidden = true;
   byId('editing-bar').hidden = false;
-  byId('editing-title').textContent = `Palette colour ${index + 1}`;
+  byId('editing-title').textContent = `Colour ${index + 1}`;
   setTab('picker');
 }
 

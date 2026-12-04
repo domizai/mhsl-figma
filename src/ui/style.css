@@ -422,7 +422,11 @@ svg {
 }
 .editing-bar .editing-title {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 .editing-bar .icon-button svg {
   stroke-width: 1.25;
