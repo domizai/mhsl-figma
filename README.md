@@ -35,7 +35,7 @@ npm run build
 
 In Figma: *Plugins → Development → Import plugin from manifest…* and choose `manifest.json`. While working on it, `npm run watch` rebuilds on every change; rerun the plugin in Figma to pick it up.
 
-`npm run check` typechecks, lints, runs the tests and builds. `npm test` runs the palette tests: those of mhsl.space, against the plugin's port.
+`npm run check` typechecks, lints, runs the tests and builds. `npm test` runs the palette tests of mhsl.space against the plugin's port, and tests the main thread (`src/plugin`) against a mock of Figma's API.
 
 ## Trying the UI in a browser
 

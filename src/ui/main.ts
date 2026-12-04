@@ -452,7 +452,9 @@ let saveTimer = 0;
 function saveSettings() {
   clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
-    const { hsl, weights, opacity, mode, target, paletteWidth } = state;
+    // While a palette colour is edited, the picker's own colour is the one to remember, not the palette's.
+    const { hsl, weights, opacity } = editing ? editing.saved : state;
+    const { mode, target, paletteWidth } = state;
     post({ type: 'settings', settings: { hsl, weights, opacity, mode, target, paletteWidth } });
   }, 300);
 }

@@ -634,6 +634,11 @@ svg {
 .matrix-info.active .info-swatch {
   display: block;
 }
+/* Empty, they would still take their gaps and indent the hint. */
+.matrix-info:not(.active) .info-name,
+.matrix-info:not(.active) .info-hex {
+  display: none;
+}
 .matrix-info.active .info-hint {
   display: none;
 }
