@@ -1,5 +1,7 @@
 # mHSL Colour Picker for Figma
 
+![mHSL Colour Picker](assets/mHSL-hero.png)
+
 A colour picker and palette maker for Figma, in the mHSL colour space. 
 
 Palettes made with mHSL look even. Steps in lightness and hue look like equal steps, a blend between two vivid colours stays vivid, and tints and shades keep their colour as they get lighter or darker.
