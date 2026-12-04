@@ -497,7 +497,6 @@ svg {
 .stop.dragging {
   z-index: 2;
   opacity: 0.85;
-  pointer-events: none;
 }
 .stop.drop-before::before,
 .stop.drop-after::after {

@@ -65,6 +65,7 @@ Then open <http://localhost:5178/dev/harness.html>.
 
 ## Before publishing to the Figma Community
 
-- Icon (128 × 128 px) and thumbnail (1920 × 1080 px), name, tagline, description, category and a support contact.
+- Icon: `assets/icon-128.png`, the hue–saturation disc at L 50 with weights (1, 1, 0), like the favicon of mhsl.space. `node dev/make-icon.mjs 128 > assets/icon-128.png` renders it again. Figma shows it once the plugin is published; while it's a development plugin, Figma shows its own `</>` icon.
+- Thumbnail (1920 × 1080 px), name, tagline, description, category and a support contact.
 - Two-factor authentication on the publishing account; Figma reviews the plugin before it is listed.
 - Network access is `none`, which the listing shows. The plugin stores settings in Figma's client storage and coordinates in the document's plugin data, and sends nothing anywhere.

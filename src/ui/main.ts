@@ -16,6 +16,7 @@ import type {
   View as Tab,
   Weights,
 } from '../shared/messages';
+import { trackPointer } from './drag';
 import { dependsOn, hslAt, isSlider, pointOf, type Kind } from './geometry';
 import { MAX_STEPS, MAX_TONES } from './palette';
 import { setupPaletteView } from './palette-view';
@@ -475,24 +476,17 @@ function nudge(kind: Kind, dx: number, dy: number) {
 for (const v of views) {
   v.el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    v.el.setPointerCapture(e.pointerId);
     const rect = v.el.getBoundingClientRect();
     const move = (ev: PointerEvent) => {
       const u = (ev.clientX - rect.left) / rect.width;
       const w = 1 - (ev.clientY - rect.top) / rect.height;
       edit({ hsl: hslAt(v.kind, u, w, state.hsl) }, false);
     };
-    const end = () => {
-      v.el.removeEventListener('pointermove', move);
-      v.el.removeEventListener('pointerup', end);
-      v.el.removeEventListener('pointercancel', end);
+    trackPointer(v.el, e, move, () => {
       dragging = false;
       commitEdit();
       scheduleRender();
-    };
-    v.el.addEventListener('pointermove', move);
-    v.el.addEventListener('pointerup', end);
-    v.el.addEventListener('pointercancel', end);
+    });
     dragging = true;
     move(e);
   });
@@ -766,19 +760,9 @@ const grip = byId('palette-grip');
 grip.addEventListener('pointerdown', (e) => {
   if (e.button !== 0) return;
   e.preventDefault();
-  grip.setPointerCapture(e.pointerId);
   const x0 = e.screenX;
   const w0 = state.paletteWidth;
-  const move = (ev: PointerEvent) => setPaletteWidth(w0 + ev.screenX - x0);
-  const end = () => {
-    grip.removeEventListener('pointermove', move);
-    grip.removeEventListener('pointerup', end);
-    grip.removeEventListener('pointercancel', end);
-    saveSettings();
-  };
-  grip.addEventListener('pointermove', move);
-  grip.addEventListener('pointerup', end);
-  grip.addEventListener('pointercancel', end);
+  trackPointer(grip, e, (ev) => setPaletteWidth(w0 + ev.screenX - x0), () => saveSettings());
 });
 grip.addEventListener('keydown', (e) => {
   const step = e.shiftKey ? 80 : 16;

@@ -2,6 +2,7 @@
 // chroma bottom left, lightness bottom right, as in the mini picker on mhsl.space.
 
 import type { Weights } from '../shared/messages';
+import { trackPointer } from './drag';
 
 type Point = [x: number, y: number];
 
@@ -99,21 +100,12 @@ export function setupWeights(el: HTMLElement, svg: SVGSVGElement, hooks: Hooks) 
 
   el.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
-    el.setPointerCapture(e.pointerId);
     const rect = el.getBoundingClientRect();
     const move = (ev: PointerEvent) => {
       const p: Point = [((ev.clientX - rect.left) / rect.width) * BOX_W, ((ev.clientY - rect.top) / rect.height) * BOX_H];
       hooks.change(weightsAt(p, !ev.altKey));
     };
-    const end = () => {
-      el.removeEventListener('pointermove', move);
-      el.removeEventListener('pointerup', end);
-      el.removeEventListener('pointercancel', end);
-      hooks.end();
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    trackPointer(el, e, move, () => hooks.end());
     hooks.start();
     move(e);
   });

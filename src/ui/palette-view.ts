@@ -4,6 +4,7 @@
 
 import { fromSrgb, toHex } from '../../vendor/mhsl/mhsl.js';
 import type { Palette, PaletteExport, PaletteSwatch } from '../shared/messages';
+import { trackPointer } from './drag';
 import { blendPalette, matrixOf, MAX_STEPS, MAX_TONES } from './palette';
 
 type Hooks = {
@@ -94,7 +95,6 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
   function enableDrag(tile: HTMLElement, from: number) {
     tile.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      tile.setPointerCapture(e.pointerId);
       const x0 = e.clientX;
       const y0 = e.clientY;
       let dragging = false;
@@ -116,19 +116,15 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
         tiles.forEach((t, k) => t.classList.toggle('drop-before', k === to && to < from));
         tiles.forEach((t, k) => t.classList.toggle('drop-after', k === to && to > from));
       };
-      const end = () => {
-        tile.removeEventListener('pointermove', moveTo);
-        tile.removeEventListener('pointerup', end);
-        tile.removeEventListener('pointercancel', end);
+      // Dropped where the pointer was let go, even outside the window; a cancelled drag puts the colour back. A
+      // click without moving edits the colour.
+      trackPointer(tile, e, moveTo, (how) => {
         tile.classList.remove('dragging');
         tile.style.transform = '';
         tiles.forEach((t) => t.classList.remove('drop-before', 'drop-after'));
-        if (dragging) move(from, to);
-        else hooks.edit(from);
-      };
-      tile.addEventListener('pointermove', moveTo);
-      tile.addEventListener('pointerup', end);
-      tile.addEventListener('pointercancel', end);
+        if (dragging && how !== 'cancel') move(from, to);
+        else if (!dragging && how === 'up') hooks.edit(from);
+      });
     });
   }
 
