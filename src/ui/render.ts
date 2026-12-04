@@ -1,11 +1,17 @@
-// Drawing the fields and sliders. The shader from mhsl.glsl does it on the GPU. Compiling it takes a moment, so
-// the JS module draws in the meantime, and wherever WebGL2 is missing. Either way a canvas is only drawn when
-// asked to: the scheduler in main.ts redraws a canvas only when something it shows has changed.
+// Drawing the fields and sliders, in the document's gamut: the shader from mhsl.glsl or mhsl-p3.glsl does it on the
+// GPU. Compiling it takes a moment, so the JS module draws in the meantime, and wherever WebGL2 is missing. Either
+// way a canvas is only drawn when asked to: the scheduler in main.ts redraws a canvas only when something it shows
+// has changed. In Display P3 the canvases are Display P3 too, so P3 colours show on P3 screens.
 
-import glsl from '../../vendor/mhsl/mhsl.glsl';
-import { toSrgb } from '../../vendor/mhsl/mhsl.js';
-import type { Hsl, Weights } from '../shared/messages';
+import glslSrgb from '../../vendor/mhsl/mhsl.glsl';
+import glslP3 from '../../vendor/mhsl/mhsl-p3.glsl';
+import { toChannels } from '../../vendor/mhsl/mhsl.js';
+import type { GamutName, Hsl, Weights } from '../shared/messages';
+import { GAMUTS } from './gamut';
 import { hslAt, isSlider, type Kind } from './geometry';
+
+const SHADERS: Record<GamutName, string> = { srgb: glslSrgb, 'display-p3': glslP3 };
+const SPACES: Record<GamutName, PredefinedColorSpace> = { srgb: 'srgb', 'display-p3': 'display-p3' };
 
 export interface Renderer {
   readonly name: string;
@@ -24,8 +30,9 @@ function renderSize(kind: Kind, canvas: HTMLCanvasElement, scale: number): [numb
 
 // A slider's single row is stretched without smoothing: smoothing would blend in the pixels around the row and
 // shade the top and bottom of the track.
-function blit(source: CanvasImageSource, sy: number, w: number, h: number, canvas: HTMLCanvasElement, smooth: boolean) {
-  const ctx = canvas.getContext('2d');
+// A canvas's colour space is fixed when its context is first made: main.ts gives each gamut fresh canvases.
+function blit(source: CanvasImageSource, sy: number, w: number, h: number, canvas: HTMLCanvasElement, smooth: boolean, space: PredefinedColorSpace) {
+  const ctx = canvas.getContext('2d', { colorSpace: space });
   if (!ctx) return;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.imageSmoothingEnabled = smooth;
@@ -36,16 +43,24 @@ function blit(source: CanvasImageSource, sy: number, w: number, h: number, canva
 // --- JS ---------------------------------------------------------------------------------------------------------
 
 export class JsRenderer implements Renderer {
-  readonly name = 'js';
+  readonly name: string;
   private scratch = document.createElement('canvas');
+  private space: PredefinedColorSpace;
+  private options: { gamut: (typeof GAMUTS)[GamutName] };
+
+  constructor(gamut: GamutName) {
+    this.name = `js ${gamut}`;
+    this.space = SPACES[gamut];
+    this.options = { gamut: GAMUTS[gamut] };
+  }
 
   draw(kind: Kind, canvas: HTMLCanvasElement, hsl: Hsl, weights: Weights, scale: number) {
     const [w, h] = renderSize(kind, canvas, scale);
     this.scratch.width = w;
     this.scratch.height = h;
-    const ctx = this.scratch.getContext('2d');
+    const ctx = this.scratch.getContext('2d', { colorSpace: this.space });
     if (!ctx) return;
-    const image = ctx.createImageData(w, h);
+    const image = ctx.createImageData(w, h, { colorSpace: this.space });
     const data = image.data;
     for (let y = 0; y < h; y++) {
       const v = h > 1 ? 1 - y / (h - 1) : 0;
@@ -57,7 +72,7 @@ export class JsRenderer implements Renderer {
           alpha = Math.min(1, Math.max(0, (1 - r) * w * 0.5 + 0.5));
           if (alpha <= 0) continue;
         }
-        const [r, g, b] = toSrgb(hslAt(kind, u, v, hsl), weights);
+        const [r, g, b] = toChannels(hslAt(kind, u, v, hsl), weights, this.options);
         const i = (y * w + x) * 4;
         data[i] = r * 255;
         data[i + 1] = g * 255;
@@ -66,7 +81,7 @@ export class JsRenderer implements Renderer {
       }
     }
     ctx.putImageData(image, 0, 0);
-    blit(this.scratch, 0, w, h, canvas, !isSlider(kind) || w !== canvas.width);
+    blit(this.scratch, 0, w, h, canvas, !isSlider(kind) || w !== canvas.width, this.space);
   }
 }
 
@@ -79,7 +94,9 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const FRAGMENT = `#version 300 es
+// The shader for a gamut: mhsl.glsl and mhsl-p3.glsl have the same functions, mhslToChannels giving the gamut's
+// values.
+const fragment = (glsl: string) => `#version 300 es
 precision highp float;
 precision highp int;
 
@@ -115,14 +132,14 @@ void main() {
   } else {
     hsl.z = uv.x * 100.0;
   }
-  vec3 rgb = alpha > 0.0 ? mhslToSrgb(hsl, uWeights) : vec3(0.0);
+  vec3 rgb = alpha > 0.0 ? mhslToChannels(hsl, uWeights) : vec3(0.0);
   outColor = vec4(rgb * alpha, alpha);
 }`;
 
 type Uniforms = { mode: WebGLUniformLocation | null; hsl: WebGLUniformLocation | null; weights: WebGLUniformLocation | null; size: WebGLUniformLocation | null };
 
 export class GlRenderer implements Renderer {
-  readonly name = 'gl';
+  readonly name: string;
   /** The shader has compiled and can draw. */
   ready = false;
   /** Called when the shader becomes ready, or stops being ready (context lost). */
@@ -132,11 +149,18 @@ export class GlRenderer implements Renderer {
   private gl: WebGL2RenderingContext | null;
   private program: WebGLProgram | null = null;
   private uniforms: Uniforms | null = null;
+  private source: string;
+  private space: PredefinedColorSpace;
 
-  constructor() {
+  constructor(gamut: GamutName) {
+    this.name = `gl ${gamut}`;
+    this.source = fragment(SHADERS[gamut]);
+    this.space = SPACES[gamut];
     this.canvas.width = this.canvas.height = 1;
     this.gl = this.canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false });
     if (!this.gl) return;
+    // The drawing buffer holds the gamut's values, tagged with its colour space.
+    if ('drawingBufferColorSpace' in this.gl) this.gl.drawingBufferColorSpace = this.space;
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.ready = false;
@@ -158,7 +182,7 @@ export class GlRenderer implements Renderer {
     };
     const program = gl.createProgram();
     const vs = shader(gl.VERTEX_SHADER, VERTEX);
-    const fs = shader(gl.FRAGMENT_SHADER, FRAGMENT);
+    const fs = shader(gl.FRAGMENT_SHADER, this.source);
     gl.attachShader(program, vs);
     gl.attachShader(program, fs);
     gl.linkProgram(program);
@@ -208,6 +232,6 @@ export class GlRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // The viewport sits at the bottom left of the WebGL canvas, which is the bottom of the image.
-    blit(this.canvas, this.canvas.height - h, w, h, canvas, !isSlider(kind) || w !== canvas.width);
+    blit(this.canvas, this.canvas.height - h, w, h, canvas, !isSlider(kind) || w !== canvas.width, this.space);
   }
 }

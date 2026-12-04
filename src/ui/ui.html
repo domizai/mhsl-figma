@@ -9,6 +9,7 @@
 <nav class="tabs" id="tabs" role="tablist" aria-label="View">
   <button type="button" role="tab" id="tab-picker" data-view="picker" aria-selected="true" aria-controls="picker">Picker</button>
   <button type="button" role="tab" id="tab-palette" data-view="palette" aria-selected="false" aria-controls="palette">Palette</button>
+  <span class="gamut-label" aria-live="polite"></span>
   <button type="button" class="icon-button about-open" id="about-open" title="About mHSL" aria-label="About mHSL">
     <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5"/><path d="M8 7.25V11.5"/><circle class="dot" cx="8" cy="5" r="0.5"/></svg>
   </button>
@@ -18,6 +19,7 @@
     <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>
   </button>
   <span class="editing-title" id="editing-title">Palette colour</span>
+  <span class="gamut-label"></span>
   <button type="button" class="button primary" id="editing-done">Done</button>
 </div>
 <main class="picker" id="picker" role="tabpanel" aria-labelledby="tab-picker">
@@ -131,7 +133,7 @@
     <p>The easiest way to choose the weights is to ask which HSL dimensions you work in. If you are only adjusting the saturation of a single colour, set C = 1 (chroma) and the others to 0. If you are only adjusting hue at fixed S and L, set H = 1 (hue) and the others to 0. And, if you are adjusting lightness for a single hue, set L = 1 (lightness) and the others to 0. If you choose a colour in the hue-lightness (HL) plane, set H and L both to 1, half-way between them in the HCL triangle. If you work in the hue-saturation disc (HC), set H and C to 1. If you work in the chroma-lightness field (CL), set C and L to 1. If you work in all three dimensions, set all to 1. The less C, the less of the gamut s = 1 reaches.</p>
 
     <h2>The palette</h2>
-    <p>Each colour gets its tints and shades in even steps of lightness. The palette uses fixed weights, not the triangle’s: the steps between colours are blended at (1, 0, 1), where equal steps of saturation are equal steps of colourfulness at every hue and lightness, and the tints and shades are made at (0, 0, 1), where a colour keeps its colourfulness as it gets lighter or darker. Where that would leave sRGB, a colour stops at the gamut edge.</p>
+    <p>Each colour gets its tints and shades in even steps of lightness. The palette uses fixed weights: the steps between colours are blended at (1, 0, 1), where equal steps of saturation are equal steps of colourfulness at every hue and lightness, and the tints and shades are made at (0, 0, 1), where a colour keeps its colourfulness as it gets lighter or darker. A colour that would leave the gamut (sRGB or Display P3) stops at its edge.</p>
   </div>
   <footer class="about-footer">
     <p>By <a href="https://domizai.ch" data-external>domizai</a></p>

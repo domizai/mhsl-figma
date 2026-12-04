@@ -2,9 +2,10 @@
 // cross to remove, the plus tile to add), its settings, and the matrix of blended colours with their tints and
 // shades, as on mhsl.space. A click on a matrix swatch copies its hex code.
 
-import { fromSrgb, toHex } from '../../vendor/mhsl/mhsl.js';
+import { fromChannels, toHex } from '../../vendor/mhsl/mhsl.js';
 import type { Palette, PaletteExport, PaletteSwatch } from '../shared/messages';
 import { trackPointer } from './drag';
+import { cssColour, gamut, inGamut } from './gamut';
 import { blendPalette, matrixOf, MAX_STEPS, MAX_TONES } from './palette';
 
 type Hooks = {
@@ -53,14 +54,15 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
   }
 
   function stopTile(i: number) {
-    const hex = toHex(palette.stops[i].srgb).toUpperCase();
+    const rgb = palette.stops[i].rgb;
+    const hex = toHex(rgb).toUpperCase();
     const tile = document.createElement('div');
     tile.className = 'stop';
     tile.setAttribute('role', 'listitem');
     tile.tabIndex = 0;
     tile.title = `${hex}. Click to edit, drag to move.`;
     tile.setAttribute('aria-label', `Colour ${i + 1}, ${hex}. Enter edits it, Alt and an arrow key move it, Delete removes it.`);
-    tile.innerHTML = `<span class="stop-swatch" style="background:${hex}"></span><span class="stop-hex">${hex.slice(1)}</span>`;
+    tile.innerHTML = `<span class="stop-swatch" style="background:${cssColour(rgb)}"></span><span class="stop-hex">${hex.slice(1)}</span>`;
     if (palette.stops.length > 2) {
       const bin = document.createElement('button');
       bin.type = 'button';
@@ -173,13 +175,14 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
 
   function showInfo(s: PaletteSwatch | null) {
     info.classList.toggle('active', !!s);
-    (info.querySelector('.info-swatch') as HTMLElement).style.background = s ? s.hex : '';
+    (info.querySelector('.info-swatch') as HTMLElement).style.background = s ? cssColour(s.rgb) : '';
     (info.querySelector('.info-name') as HTMLElement).textContent = s ? s.name : '';
     (info.querySelector('.info-hex') as HTMLElement).textContent = s ? s.hex.toUpperCase() : '';
   }
 
   function renderMatrix() {
-    const rows = blendPalette({ ...palette, stops: palette.stops.map((s) => s.srgb) });
+    // In the document's gamut: hex codes and exports are its values, as in Figma's colour panel.
+    const rows = blendPalette({ ...palette, stops: palette.stops.map((s) => s.rgb) }, gamut());
     showInfo(null);
     if (!rows) {
       swatches = [];
@@ -191,9 +194,9 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
     size = { columns: m.columns, rows: m.rows };
     swatches = m.cells.map((c) => ({
       name: c.name,
-      srgb: c.rgb,
+      rgb: c.rgb,
       hex: toHex(c.rgb),
-      dark: fromSrgb(c.rgb).l < 55,
+      dark: fromChannels(c.rgb, [0, 1, 0], inGamut()).l < 55,
       column: c.column,
       row: c.row,
     }));
@@ -208,7 +211,7 @@ export function setupPaletteView(root: HTMLElement, hooks: Hooks) {
         const b = document.createElement('button');
         b.type = 'button';
         b.className = 'matrix-cell';
-        b.style.background = s.hex;
+        b.style.background = cssColour(s.rgb);
         b.style.gridColumn = String(s.column);
         b.style.gridRow = String(s.row);
         b.setAttribute('aria-label', `${s.name}, ${s.hex.toUpperCase()}. Click to copy.`);

@@ -1,10 +1,11 @@
 // The plugin's UI: state, controls and messages to Figma's main thread. All mHSL maths happens here, with the
 // JS module for exact colours and the GLSL shader for drawing.
 
-import { decode, fromLinear, normaliseWeights, parseSrgb, to8bit, toHex, toSrgb } from '../../vendor/mhsl/mhsl.js';
+import { fromChannels, fromSrgb, normaliseWeights, parseSrgb, to8bit, toChannels, toHex } from '../../vendor/mhsl/mhsl.js';
 import type {
   Coords,
   FieldMode,
+  GamutName,
   Hsl,
   Palette,
   Rgb,
@@ -17,6 +18,7 @@ import type {
   Weights,
 } from '../shared/messages';
 import { trackPointer } from './drag';
+import { convertRgb, cssColour, gamutName, inGamut, setGamutName, srgbOf } from './gamut';
 import { dependsOn, hslAt, isSlider, pointOf, type Kind } from './geometry';
 import { MAX_STEPS, MAX_TONES } from './palette';
 import { setupPaletteView } from './palette-view';
@@ -43,7 +45,10 @@ const state = {
   target: 'fill' as Target,
   paletteWidth: 480,
 };
-let srgb: Rgb = toSrgb(state.hsl, state.weights);
+/** The current colour as the document's values, in its gamut. */
+let channels: Rgb = toChannels(state.hsl, state.weights);
+/** Figma has told the UI the document's gamut; nothing is drawn before. */
+let initialised = false;
 let selection: SelectionInfo | null = null;
 /** A warning for the status line, cleared by the next edit. */
 let note: string | null = null;
@@ -55,7 +60,8 @@ let dirty = false;
 let tab: Tab = 'picker';
 /** The palette, as on mhsl.space by default; the document's once Figma sends it. */
 let palette: Palette = {
-  stops: (['#1d3557', '#f7694f', '#f4e9b0'] as const).map((hex) => ({ srgb: parseSrgb(hex) as Rgb, coords: null })),
+  stops: (['#1d3557', '#f7694f', '#f4e9b0'] as const).map((hex) => ({ rgb: parseSrgb(hex) as Rgb, coords: null })),
+  gamut: 'srgb',
   steps: 21,
   tones: 9,
   longHue: false,
@@ -64,7 +70,9 @@ let palette: Palette = {
  *  aren't touched meanwhile. */
 let editing: { index: number; saved: { hsl: Hsl; weights: Weights; opacity: number } } | null = null;
 
-const coords = (): Coords => ({ ...state.hsl, w: state.weights });
+const coords = (): Coords => ({ ...state.hsl, w: state.weights, g: gamutName() });
+/** Stored coordinates count only in the gamut they were made in. */
+const coordsFit = (c: Coords | null | undefined): c is Coords => !!c && validWeights(c.w) && (c.g ?? 'srgb') === gamutName();
 const canApply = () => !editing && !!selection && selection.eligible > selection.blocked;
 
 // --- views: the fields and sliders ------------------------------------------------------------------------------
@@ -77,9 +85,17 @@ const views: View[] = (['hl', 'sl', 'hs', 'h', 's', 'l'] as Kind[]).map((kind) =
   return { kind, el, canvas: el.querySelector('canvas')!, handle: el.querySelector('.handle') as HTMLElement, shown: '', scale: 0 };
 });
 
-const gl = new GlRenderer();
-const js = new JsRenderer();
-gl.onChange = () => scheduleRender();
+// One pair of renderers per gamut, made when first needed: the shader for Display P3 is another file.
+const renderers = new Map<GamutName, { gl: GlRenderer; js: JsRenderer }>();
+function renderersFor(name: GamutName) {
+  let r = renderers.get(name);
+  if (!r) {
+    r = { gl: new GlRenderer(name), js: new JsRenderer(name) };
+    r.gl.onChange = () => scheduleRender();
+    renderers.set(name, r);
+  }
+  return r;
+}
 
 let renderFrame = 0;
 function scheduleRender() {
@@ -91,6 +107,8 @@ function scheduleRender() {
 // resolution, and catch up when the drag ends.
 function render() {
   renderFrame = 0;
+  if (!initialised) return;
+  const { gl, js } = renderersFor(gamutName());
   const renderer: Renderer = gl.ready ? gl : js;
   document.documentElement.dataset.renderer = renderer.name;
   const dpr = window.devicePixelRatio || 1;
@@ -177,8 +195,9 @@ function invalid(input: HTMLInputElement) {
   box?.classList.add('invalid');
 }
 
-const rgb8 = () => to8bit(srgb);
-const hex = () => toHex(srgb).slice(1).toUpperCase();
+// RGB and Hex show the document's values, as Figma's own colour panel does.
+const rgb8 = () => to8bit(channels);
+const hex = () => toHex(channels).slice(1).toUpperCase();
 
 numberInput('in-h', {
   format: () => `${Math.round(state.hsl.h)}°`,
@@ -217,7 +236,7 @@ numberInput('in-l', {
     set: (x, commit) => {
       const next = rgb8().map((c) => c / 255) as Rgb;
       next[i] = clamp(Math.round(x), 0, 255) / 255;
-      setFromSrgb(next, commit);
+      setFromRgb(next, commit);
     },
     step: 1,
     big: 10,
@@ -243,7 +262,7 @@ hexInput.addEventListener('keydown', (e) => {
 });
 hexInput.addEventListener('change', () => {
   const rgb = parseSrgb(hexInput.value) as Rgb | null;
-  if (rgb) setFromSrgb(rgb, true);
+  if (rgb) setFromRgb(rgb, true);
   else invalid(hexInput);
   hexInput.value = hex();
 });
@@ -266,7 +285,7 @@ function edit(changes: { hsl?: Partial<Hsl>; weights?: Weights; opacity?: number
   note = null;
   dirty = true;
   refresh();
-  if (editing) palette.stops[editing.index] = { srgb: [...srgb], coords: coords() };
+  if (editing) palette.stops[editing.index] = { rgb: [...channels], coords: coords() };
   if (commit) commitEdit();
   else scheduleApply();
 }
@@ -281,7 +300,7 @@ function scheduleApply() {
 }
 
 function sendApply(commit: boolean) {
-  post({ type: 'apply', target: state.target, srgb, opacity: state.opacity, coords: coords(), commit });
+  post({ type: 'apply', target: state.target, rgb: channels, opacity: state.opacity, coords: coords(), commit });
 }
 
 /** Ends an edit: one undo step in Figma, the coordinates stored on the layers, the settings saved. */
@@ -313,26 +332,25 @@ function setWeight(i: number, x: number, commit: boolean) {
 
 const weightsText = () => state.weights.map((w) => num(w, 2)).join(', ');
 
-/** The coordinates of an sRGB colour under the current weights, with a note if they can't reach it. */
-function hslOfSrgb(rgb: Rgb): { hsl: Hsl; note: string | null } {
-  const raw = fromLinear(rgb.map(decode) as Rgb, state.weights, { clamp: false });
-  const outside = rgb.some((c) => c < -1e-4 || c > 1 + 1e-4);
+/** The coordinates of a colour under the current weights, with a note if they can't reach it. The colour is the
+ *  document's values, or with from 'srgb' an sRGB colour from the screen (the eyedropper). */
+function hslOf(rgb: Rgb, from: 'document' | 'srgb' = 'document'): { hsl: Hsl; note: string | null } {
+  const options = { ...inGamut(), clamp: false };
+  const raw = from === 'srgb' ? fromSrgb(rgb, state.weights, options) : fromChannels(rgb, state.weights, options);
   const reachable = raw.s <= 1 + 1e-6;
   const s = reachable ? clamp(raw.s, 0, 1) : 1;
   let hsl: Hsl = { h: raw.h, s, l: raw.l };
   // Greys have no hue, and black and white no saturation either: keep the current ones.
   if (raw.l <= 1e-3 || raw.l >= 100 - 1e-3) hsl = { h: state.hsl.h, s: state.hsl.s, l: raw.l };
   else if (s <= 1e-6) hsl = { h: state.hsl.h, s: 0, l: raw.l };
-  const text = outside
-    ? 'This colour lies outside sRGB. The picker shows the most colourful one it reaches at the same hue and lightness.'
-    : reachable
-      ? null
-      : `Weights ${weightsText()} don’t reach this colour, so the picker shows it at S 100 %. Weights 0, 1, 0 reach every colour.`;
+  const text = reachable
+    ? null
+    : `Weights ${weightsText()} don’t reach this colour, so the picker shows it at S 100 %. Weights 0, 1, 0 reach every colour.`;
   return { hsl, note: text };
 }
 
-function setFromSrgb(rgb: Rgb, commit: boolean) {
-  const result = hslOfSrgb(rgb);
+function setFromRgb(rgb: Rgb, commit: boolean, from: 'document' | 'srgb' = 'document') {
+  const result = hslOf(rgb, from);
   edit({ hsl: result.hsl }, commit);
   note = result.note;
   renderStatus();
@@ -353,8 +371,8 @@ const weightsControl = setupWeights(byId('weights'), byId('weights-svg') as unkn
 });
 
 function refresh() {
-  srgb = toSrgb(state.hsl, state.weights);
-  document.documentElement.style.setProperty('--colour', toHex(srgb));
+  channels = toChannels(state.hsl, state.weights, inGamut());
+  document.documentElement.style.setProperty('--colour', cssColour(channels));
   placeHandles();
   weightsControl.update(state.weights);
   for (const f of fields) if (document.activeElement !== f.input) f.input.value = f.format();
@@ -388,6 +406,7 @@ function renderStatus() {
     const left = s.blocked > 0 ? ` ${s.blocked} with a gradient or image on top stay as they are.` : '';
     el.textContent = `Colours the ${paint} of ${what}.${left}`;
   }
+  el.textContent += outsideSrgb();
 }
 
 function setMode(mode: FieldMode) {
@@ -414,11 +433,11 @@ function load(info: SelectionInfo) {
   note = null;
   const c = info.colour;
   if (c && !dragging) {
-    if (c.coords && validWeights(c.coords.w)) {
+    if (coordsFit(c.coords)) {
       state.hsl = { h: c.coords.h, s: c.coords.s, l: c.coords.l };
       state.weights = normaliseWeights(c.coords.w);
     } else {
-      const result = hslOfSrgb(c.srgb);
+      const result = hslOf(c.rgb);
       state.hsl = result.hsl;
       note = result.note;
     }
@@ -550,11 +569,16 @@ const alpha = () => (state.opacity < 1 ? state.opacity : null);
 byId('copy-mhsl').addEventListener('click', () => {
   const { h, s, l } = state.hsl;
   const w = state.weights.map((x) => num(x, 3)).join(', ');
-  void copy(`mhsl({ h: ${num(h, 1)}, s: ${num(s, 3)}, l: ${num(l, 1)} }, [${w}])`);
+  const gamut = gamutName() === 'display-p3' ? ', { gamut: p3 }' : '';
+  void copy(`mhsl({ h: ${num(h, 1)}, s: ${num(s, 3)}, l: ${num(l, 1)} }, [${w}]${gamut})`);
 });
+// CSS: rgb() in sRGB, color(display-p3 …) in Display P3.
 byId('copy-rgb').addEventListener('click', () => {
   const a = alpha();
-  void copy(`rgb(${rgb8().join(' ')}${a === null ? '' : ` / ${Math.round(a * 100)}%`})`);
+  const slash = a === null ? '' : ` / ${Math.round(a * 100)}%`;
+  void copy(
+    gamutName() === 'display-p3' ? `color(display-p3 ${channels.map((c) => num(c, 4)).join(' ')}${slash})` : `rgb(${rgb8().join(' ')}${slash})`,
+  );
 });
 byId('copy-hex').addEventListener('click', () => {
   const a = alpha();
@@ -569,7 +593,7 @@ if ('EyeDropper' in window) {
     try {
       const { sRGBHex } = await new EyeDropper().open();
       const rgb = parseSrgb(sRGBHex) as Rgb | null;
-      if (rgb) setFromSrgb(rgb, true);
+      if (rgb) setFromRgb(rgb, true, 'srgb');
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return;
       eyedropper.hidden = true;
@@ -581,7 +605,7 @@ if ('EyeDropper' in window) {
 function create(type: 'create-style' | 'create-variable') {
   const typed = nameInput.value.trim();
   const name = typed || (type === 'create-style' ? `mHSL/${defaultName()}` : defaultName());
-  post({ type, name, srgb, opacity: state.opacity, coords: coords() });
+  post({ type, name, rgb: channels, opacity: state.opacity, coords: coords() });
   nameInput.value = '';
 }
 byId('create-style').addEventListener('click', () => create('create-style'));
@@ -595,7 +619,7 @@ const paletteView = setupPaletteView(byId('palette'), {
   add: () => {
     // The picker's own colour, not that of a palette colour being edited.
     const own = editing ? editing.saved : { hsl: state.hsl, weights: state.weights };
-    const stop = { srgb: [...toSrgb(own.hsl, own.weights)] as Rgb, coords: { ...own.hsl, w: own.weights } };
+    const stop = { rgb: [...toChannels(own.hsl, own.weights, inGamut())] as Rgb, coords: { ...own.hsl, w: own.weights, g: gamutName() } };
     const stops = [...palette.stops, stop];
     setPalette({ ...palette, stops, steps: Math.max(palette.steps, stops.length) }, true);
     openStop(stops.length - 1);
@@ -606,16 +630,24 @@ const paletteView = setupPaletteView(byId('palette'), {
 
 function validPalette(p: Palette): boolean {
   const rgbOk = (c: unknown) => Array.isArray(c) && c.length === 3 && c.every((x) => typeof x === 'number' && x >= 0 && x <= 1);
-  return Array.isArray(p?.stops) && p.stops.length >= 2 && p.stops.every((s) => rgbOk(s?.srgb)) && Number.isFinite(p.steps) && Number.isFinite(p.tones);
+  return Array.isArray(p?.stops) && p.stops.length >= 2 && p.stops.every((s) => rgbOk(s?.rgb ?? s?.srgb)) && Number.isFinite(p.steps) && Number.isFinite(p.tones);
 }
 
 function setPalette(next: Palette, save: boolean) {
   if (!validPalette(next)) return;
+  // A palette made in the other gamut (or stored before P3 was supported, in sRGB) comes over at the same colours,
+  // moved inside the gamut if they lie outside, and its coordinates no longer count.
+  const from = next.gamut ?? 'srgb';
+  const to = gamutName();
   palette = {
-    stops: next.stops.map((s) => ({ srgb: s.srgb, coords: s.coords && validWeights(s.coords.w) ? s.coords : null })),
+    stops: next.stops.map((s) => ({
+      rgb: convertRgb((s.rgb ?? s.srgb) as Rgb, from, to),
+      coords: from === to && s.coords && validWeights(s.coords.w) ? { ...s.coords, g: to } : null,
+    })),
     steps: clamp(Math.round(next.steps), Math.max(2, next.stops.length), MAX_STEPS),
     tones: clamp(Math.round(next.tones), 0, MAX_TONES),
     longHue: !!next.longHue,
+    gamut: to,
   };
   paletteView.render(palette);
   if (save) savePalette();
@@ -648,15 +680,15 @@ function openStop(index: number) {
   if (!stop) return;
   if (!editing) editing = { index, saved: { hsl: { ...state.hsl }, weights: [...state.weights], opacity: state.opacity } };
   editing.index = index;
-  if (stop.coords) {
+  if (coordsFit(stop.coords)) {
     state.hsl = { h: stop.coords.h, s: stop.coords.s, l: stop.coords.l };
     state.weights = normaliseWeights(stop.coords.w);
   } else {
     // Under the picker's weights if they reach the colour, otherwise under 0, 1, 0, which reach every colour.
-    let result = hslOfSrgb(stop.srgb);
+    let result = hslOf(stop.rgb);
     if (result.note) {
       state.weights = [...DEFAULT_WEIGHTS];
-      result = hslOfSrgb(stop.srgb);
+      result = hslOf(stop.rgb);
     }
     state.hsl = result.hsl;
   }
@@ -692,6 +724,42 @@ document.addEventListener('keydown', (e) => {
   if (aboutOpen) closeAbout();
   else if (editing) closeStop();
 });
+
+// --- the gamut ----------------------------------------------------------------------------------------------------
+
+const GAMUT_LABELS: Record<GamutName, [label: string, title: string]> = {
+  srgb: ['sRGB mode', 'The document’s colour profile is sRGB: S = 100 % is the edge of sRGB.'],
+  'display-p3': [
+    'P3 mode',
+    'The document’s colour profile is Display P3: S = 100 % is the edge of Display P3, and RGB and Hex are Display P3 values, as in Figma’s colour panel.',
+  ],
+};
+
+/** Works in the document's gamut: fresh canvases, since a canvas's colour space is fixed once it is drawn into; the
+ *  palette brought over; the mode label. */
+function setGamut(name: GamutName) {
+  setGamutName(name);
+  for (const v of views) {
+    const canvas = document.createElement('canvas');
+    v.canvas.replaceWith(canvas);
+    v.canvas = canvas;
+    v.shown = '';
+    v.scale = 0;
+  }
+  const [label, title] = GAMUT_LABELS[name];
+  for (const el of document.querySelectorAll<HTMLElement>('.gamut-label')) {
+    el.textContent = label;
+    el.title = title;
+  }
+  if (initialised) setPalette(palette, true);
+  refresh();
+}
+
+/** In Display P3, a note when the colour lies outside sRGB, with how it shows on sRGB screens. */
+function outsideSrgb(): string {
+  const s = srgbOf(channels);
+  return s.inside ? '' : ` Outside sRGB: sRGB screens show it as ${s.hex.toUpperCase()}.`;
+}
 
 // --- about --------------------------------------------------------------------------------------------------------
 
@@ -734,11 +802,14 @@ window.addEventListener('message', (e: MessageEvent) => {
   const msg = (e.data as { pluginMessage?: ToUi } | null)?.pluginMessage;
   if (!msg) return;
   if (msg.type === 'init') {
+    setGamut(msg.gamut);
+    initialised = true;
     restore(msg.settings);
-    if (msg.palette) setPalette(msg.palette, false);
+    setPalette(msg.palette ?? palette, false);
     load(msg.selection);
     setTab(msg.view);
   } else if (msg.type === 'selection') {
+    if (msg.gamut !== gamutName()) setGamut(msg.gamut);
     load(msg.selection);
   }
 });

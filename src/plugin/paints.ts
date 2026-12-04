@@ -59,7 +59,7 @@ function storedCoords(node: SceneNode, target: Target, color: RGB): Coords | nul
   try {
     const d = JSON.parse(raw) as Stored;
     const same = Math.abs(d.c[0] - color.r) < 1e-4 && Math.abs(d.c[1] - color.g) < 1e-4 && Math.abs(d.c[2] - color.b) < 1e-4;
-    return same ? { h: d.h, s: d.s, l: d.l, w: d.w } : null;
+    return same ? { h: d.h, s: d.s, l: d.l, w: d.w, ...(d.g ? { g: d.g } : {}) } : null;
   } catch (_e) {
     return null;
   }
@@ -93,7 +93,7 @@ export function readSelection(target: Target): SelectionInfo {
     if (first === null) first = key;
     else if (key !== first) mixed = true;
     if (paint && !colour) {
-      colour = { srgb: fromDocument(paint.color), opacity: paint.opacity ?? 1, coords: storedCoords(node, target, paint.color) };
+      colour = { rgb: fromDocument(paint.color), opacity: paint.opacity ?? 1, coords: storedCoords(node, target, paint.color) };
     }
   }
   return { target, count: selection.length, eligible, name: eligible === 1 ? name : null, colour, mixed, blocked };

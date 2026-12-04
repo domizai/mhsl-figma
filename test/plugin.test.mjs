@@ -103,12 +103,12 @@ test('reads the selection and applies colours to the right paints', async () => 
   const sel = m.out.at(-1).selection;
   assert.equal(m.out.at(-1).type, 'init');
   eq([sel.count, sel.eligible, sel.blocked, sel.mixed], [5, 4, 1, true]);
-  assert.ok(close(sel.colour.srgb, [0.2, 0.4, 0.6]));
+  assert.ok(close(sel.colour.rgb, [0.2, 0.4, 0.6]));
 
-  await m.send({ type: 'apply', target: 'fill', srgb: [0.9, 0.5, 0.3], opacity: 0.8, coords, commit: false });
+  await m.send({ type: 'apply', target: 'fill', rgb: [0.9, 0.5, 0.3], opacity: 0.8, coords, commit: false });
   assert.equal(m.commits(), 0, 'no undo step mid-drag');
   assert.equal(rect._d['mhsl.fill'], undefined, 'no plugin data mid-drag');
-  await m.send({ type: 'apply', target: 'fill', srgb: [0.9, 0.6, 0.3], opacity: 0.8, coords, commit: true });
+  await m.send({ type: 'apply', target: 'fill', rgb: [0.9, 0.6, 0.3], opacity: 0.8, coords, commit: true });
   assert.equal(m.commits(), 1);
   eq(rect.fills, [{ type: 'SOLID', color: { r: 0.9, g: 0.6, b: 0.3 }, opacity: 0.8, blendMode: 'NORMAL' }]);
   assert.equal(photo.fills[1].type, 'IMAGE');
@@ -122,7 +122,7 @@ test('restores stored coordinates only while the colour is unchanged', async () 
   const m = mockFigma();
   const { rect } = layers(m);
   m.figma.currentPage.selection = [rect];
-  await m.send({ type: 'apply', target: 'fill', srgb: [0.9, 0.6, 0.3], opacity: 0.8, coords, commit: true });
+  await m.send({ type: 'apply', target: 'fill', rgb: [0.9, 0.6, 0.3], opacity: 0.8, coords, commit: true });
   await m.send({ type: 'target', target: 'fill' });
   eq(m.out.at(-1).selection.colour.coords, coords);
   assert.equal(m.out.at(-1).selection.colour.opacity, 0.8);
@@ -137,29 +137,37 @@ test('adds a stroke to a layer without one', async () => {
   m.figma.currentPage.selection = [rect];
   await m.send({ type: 'target', target: 'stroke' });
   assert.equal(m.out.at(-1).selection.colour, null);
-  await m.send({ type: 'apply', target: 'stroke', srgb: [0, 0, 0], opacity: 1, coords, commit: true });
+  await m.send({ type: 'apply', target: 'stroke', rgb: [0, 0, 0], opacity: 1, coords, commit: true });
   assert.equal(rect.strokes.length, 1);
 });
 
-test('converts to and from Display P3 documents', async () => {
+test('reports the document’s gamut and passes its values through unchanged', async () => {
   const m = mockFigma();
   const { rect } = layers(m);
   m.figma.currentPage.selection = [rect];
-  m.root.documentColorProfile = 'DISPLAY_P3';
-  await m.send({ type: 'apply', target: 'fill', srgb: [1, 0, 0], opacity: 1, coords, commit: true });
-  const c = rect.fills[0].color;
-  assert.ok(close([c.r, c.g, c.b], [0.9175, 0.2003, 0.1386], 2e-3), `P3 red ${JSON.stringify(c)}`);
+  await m.send({ type: 'ready' });
+  assert.equal(m.out.at(-1).gamut, 'srgb');
+  m.root.documentColorProfile = 'LEGACY';
   await m.send({ type: 'target', target: 'fill' });
-  assert.ok(close(m.out.at(-1).selection.colour.srgb, [1, 0, 0], 1e-3));
+  assert.equal(m.out.at(-1).gamut, 'srgb', 'legacy counts as sRGB');
+  m.root.documentColorProfile = 'DISPLAY_P3';
+  await m.send({ type: 'apply', target: 'fill', rgb: [1, 0, 0], opacity: 1, coords: { ...coords, g: 'display-p3' }, commit: true });
+  eq(rect.fills[0].color, { r: 1, g: 0, b: 0 }, 'P3 values written as they are');
+  await m.send({ type: 'target', target: 'fill' });
+  assert.equal(m.out.at(-1).gamut, 'display-p3');
+  eq(m.out.at(-1).selection.colour.rgb, [1, 0, 0], 'and read as they are');
+  eq(m.out.at(-1).selection.colour.coords.g, 'display-p3');
+  await m.send({ type: 'create-style', name: 'P3 red', rgb: [1, 0, 0], opacity: 1, coords: { ...coords, g: 'display-p3' } });
+  assert.match(m.styles[0].description, /#ff0000 in Display P3\.$/);
 });
 
 test('creates styles and variables, with valid and unique variable names', async () => {
   const m = mockFigma();
-  await m.send({ type: 'create-style', name: 'mHSL/H30 S50 L60', srgb: [0.9, 0.6, 0.3], opacity: 1, coords });
+  await m.send({ type: 'create-style', name: 'mHSL/H30 S50 L60', rgb: [0.9, 0.6, 0.3], opacity: 1, coords });
   assert.equal(m.styles[0].name, 'mHSL/H30 S50 L60');
   assert.match(m.styles[0].description, /^mHSL h 30, s 0.5, l 60 with weights H 0, C 1, L 0\. #e6994d\.$/);
-  await m.send({ type: 'create-variable', name: 'Brand.primary/ {x}', srgb: [0.9, 0.6, 0.3], opacity: 0.5, coords });
-  await m.send({ type: 'create-variable', name: 'Brand.primary/ {x}', srgb: [0.9, 0.6, 0.3], opacity: 0.5, coords });
+  await m.send({ type: 'create-variable', name: 'Brand.primary/ {x}', rgb: [0.9, 0.6, 0.3], opacity: 0.5, coords });
+  await m.send({ type: 'create-variable', name: 'Brand.primary/ {x}', rgb: [0.9, 0.6, 0.3], opacity: 0.5, coords });
   assert.equal(m.cols.length, 1);
   eq(m.vars.map((v) => v.name), ['Brand primary/x', 'Brand primary/x 2']);
   eq(Object.keys(m.vars[0].values), ['m1', 'm2'], 'every mode');
@@ -171,20 +179,20 @@ test('stores the palette in the document and exports it', async () => {
   await m.send({ type: 'ready' });
   assert.equal(m.out.at(-1).view, 'palette');
   assert.equal(m.out.at(-1).palette, null);
-  const palette = { stops: [{ srgb: [0.1, 0.2, 0.3], coords: null }, { srgb: [0.9, 0.4, 0.3], coords: null }], steps: 3, tones: 2, longHue: false };
+  const palette = { stops: [{ rgb: [0.1, 0.2, 0.3], coords: null }, { rgb: [0.9, 0.4, 0.3], coords: null }], steps: 3, tones: 2, longHue: false };
   await m.send({ type: 'palette', palette });
   eq(JSON.parse(m.root._d['mhsl.palette']), palette);
   await m.send({ type: 'ready' });
   eq(m.out.at(-1).palette, palette, 'read back on the next start');
 
   const swatches = [
-    { name: '01/base', srgb: [0.1, 0.2, 0.3], hex: '#1a334d', dark: true, column: 1, row: 2 },
-    { name: '01/light-1', srgb: [0.5, 0.6, 0.7], hex: '#8099b3', dark: false, column: 1, row: 1 },
+    { name: '01/base', rgb: [0.1, 0.2, 0.3], hex: '#1a334d', dark: true, column: 1, row: 2 },
+    { name: '01/light-1', rgb: [0.5, 0.6, 0.7], hex: '#8099b3', dark: false, column: 1, row: 1 },
   ];
   await m.send({ type: 'palette-export', kind: 'variables', swatches, columns: 1, rows: 2 });
   eq(m.vars.map((v) => v.name), ['01/base', '01/light-1']);
   assert.equal(m.cols[0].name, 'mHSL palette');
-  await m.send({ type: 'palette-export', kind: 'variables', swatches: [{ ...swatches[0], srgb: [0, 0, 0] }], columns: 1, rows: 1 });
+  await m.send({ type: 'palette-export', kind: 'variables', swatches: [{ ...swatches[0], rgb: [0, 0, 0] }], columns: 1, rows: 1 });
   assert.equal(m.vars.length, 2, 'updated by name');
   eq(m.vars[0].values.m1, { r: 0, g: 0, b: 0, a: 1 });
   assert.match(m.notes.at(-1), /^Updated 1 colour variable in mHSL palette\. One other colour variable is no longer in the palette and was left as it is\.$/);
@@ -208,7 +216,7 @@ test('passes on colour changes made outside the plugin, not its own', async () =
   const m = mockFigma();
   const { rect } = layers(m);
   m.figma.currentPage.selection = [rect];
-  await m.send({ type: 'apply', target: 'fill', srgb: [0.3, 0.3, 0.3], opacity: 1, coords, commit: true });
+  await m.send({ type: 'apply', target: 'fill', rgb: [0.3, 0.3, 0.3], opacity: 1, coords, commit: true });
   const change = (properties) => m.nodeChange({ nodeChanges: [{ type: 'PROPERTY_CHANGE', node: rect, properties }] });
   const settle = () => new Promise((r) => setTimeout(r, 120));
   const before = m.out.length;
@@ -219,7 +227,7 @@ test('passes on colour changes made outside the plugin, not its own', async () =
   change(['fills']);
   await settle();
   assert.equal(m.out.length, before + 1, 'a change made in Figma');
-  assert.ok(close(m.out.at(-1).selection.colour.srgb, [0.9, 0.1, 0.1]));
+  assert.ok(close(m.out.at(-1).selection.colour.rgb, [0.9, 0.1, 0.1]));
   change(['pluginData']);
   await settle();
   assert.equal(m.out.length, before + 1, 'plugin data only');

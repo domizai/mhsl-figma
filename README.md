@@ -49,7 +49,7 @@ Then open <http://localhost:5178/dev/harness.html>.
 
 ## How it's built
 
-- `src/plugin/` runs on Figma's main thread: selection, paints, undo, styles, variables, settings. It knows nothing about mHSL and receives plain sRGB from the UI.
+- `src/plugin/` runs on Figma's main thread: selection, paints, undo, styles, variables, settings. It knows nothing about mHSL; colours pass between it and the UI as the document's own values.
 - `src/ui/` is the plugin window. Colours come from the mHSL JS module; the fields and sliders are drawn by the mHSL shader on WebGL2. A canvas is redrawn only when something it shows changes, and fields render at half resolution during a drag and catch up when it ends. Until the shader has compiled (or where WebGL2 is missing), the JS module draws instead.
 - `src/ui/palette.ts` is the palette maths, ported from `site/src/palette.js` and `site/components/palette-matrix.js` in mpcs. `src/ui/palette-view.ts` is the Palette tab, `src/plugin/palette.ts` stores and exports the palette.
 - `src/shared/messages.ts` defines the messages between the two.
@@ -57,7 +57,7 @@ Then open <http://localhost:5178/dev/harness.html>.
 
 **The picked paint.** The picker works on the topmost visible paint of the fill or stroke if it is solid. A layer without paints gets a new solid paint. A layer whose top paint is a gradient, image or video is left alone. Text with several fills keeps its runs and gets the colour in each.
 
-**Colour profile.** The picker works in sRGB (S = 1 is the edge of sRGB). In a Display P3 document, colours are converted to P3 values when written and back when read, so they look the same as in an sRGB document.
+**Colour profile.** The picker works in the document's gamut: in an sRGB (or legacy) document S = 1 is the edge of sRGB, in a Display P3 document the edge of Display P3, with `mhsl-p3.js` and `mhsl-p3.glsl`. The tab bar says which ("sRGB mode", "P3 mode"). RGB and Hex show the document's values, as Figma's colour panel does, and the plugin writes them unchanged; in P3, copying RGB gives CSS `color(display-p3 …)`. A P3 colour outside sRGB gets a note with how sRGB screens show it. The fields are drawn in Display P3 there, so P3 colours show on P3 screens. Palettes are computed in the document's gamut too; a palette made in the other gamut comes over at the same colours. Coordinates stored on layers and palette colours record their gamut, and count only in it.
 
 ## The mHSL library
 

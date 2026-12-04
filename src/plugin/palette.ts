@@ -21,7 +21,7 @@ export function savePalette(palette: Palette) {
   figma.root.setPluginData(DATA_KEY, JSON.stringify(palette));
 }
 
-const solid = (s: PaletteSwatch): SolidPaint => ({ type: 'SOLID', color: toDocument(s.srgb) });
+const solid = (s: PaletteSwatch): SolidPaint => ({ type: 'SOLID', color: toDocument(s.rgb) });
 
 async function exportVariables(swatches: PaletteSwatch[]) {
   const collections = await figma.variables.getLocalVariableCollectionsAsync();
@@ -39,7 +39,7 @@ async function exportVariables(swatches: PaletteSwatch[]) {
       variable = figma.variables.createVariable(s.name, collection, 'COLOR');
       created++;
     }
-    const c = toDocument(s.srgb);
+    const c = toDocument(s.rgb);
     for (const mode of collection.modes) variable.setValueForMode(mode.modeId, { r: c.r, g: c.g, b: c.b, a: 1 });
     variable.description = s.hex;
   }

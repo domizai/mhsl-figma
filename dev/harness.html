@@ -26,6 +26,7 @@
   <button data-sel="blue">Select pure blue, #0000FF</button>
   <button data-sel="group">Select a group (no fills)</button>
   <button id="dark">Toggle dark theme</button>
+  <button id="p3">Toggle Display P3 document</button>
   <div class="layers" id="layers"></div>
   <pre id="log"></pre>
 </div>
@@ -37,18 +38,20 @@ const log = (line) => { logEl.textContent = line + '\n' + logEl.textContent.slic
 const hexToRgb = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 
 let target = 'fill';
+// The document's colour profile; layer values are in it.
+let gamut = localStorage.getItem('mhsl-gamut') || 'srgb';
 let layers = [];
 const presets = {
   none: () => [],
-  one: () => [{ name: 'Rectangle 1', fill: { srgb: hexToRgb('3780a6'), opacity: 1 } }],
-  stored: () => [{ name: 'Swatch', fill: { srgb: [0.9118, 0.5854, 0.3797], opacity: 1, coords: { h: 30, s: 0.97, l: 70, w: [1 / 3, 1 / 3, 1 / 3] } } }],
+  one: () => [{ name: 'Rectangle 1', fill: { rgb: hexToRgb('3780a6'), opacity: 1 } }],
+  stored: () => [{ name: 'Swatch', fill: { rgb: [0.9118, 0.5854, 0.3797], opacity: 1, coords: { h: 30, s: 0.97, l: 70, w: [1 / 3, 1 / 3, 1 / 3] } } }],
   many: () => [
-    { name: 'A', fill: { srgb: hexToRgb('e99561'), opacity: 1 } },
-    { name: 'B', fill: { srgb: hexToRgb('6f5a05'), opacity: 0.5 } },
+    { name: 'A', fill: { rgb: hexToRgb('e99561'), opacity: 1 } },
+    { name: 'B', fill: { rgb: hexToRgb('6f5a05'), opacity: 0.5 } },
     { name: 'C', fill: null },
   ],
   image: () => [{ name: 'Photo', fill: 'image' }],
-  blue: () => [{ name: 'Blue', fill: { srgb: [0, 0, 1], opacity: 1 } }],
+  blue: () => [{ name: 'Blue', fill: { rgb: [0, 0, 1], opacity: 1 } }],
   group: () => [{ name: 'Group', noPaint: true }],
 };
 
@@ -56,13 +59,13 @@ function info() {
   const eligible = layers.filter((l) => !l.noPaint);
   const paints = eligible.map((l) => (target === 'fill' ? l.fill : l.stroke ?? null));
   const solid = paints.filter((p) => p && p !== 'image');
-  const keys = paints.filter((p) => p !== 'image').map((p) => JSON.stringify(p && [p.srgb, p.opacity]));
+  const keys = paints.filter((p) => p !== 'image').map((p) => JSON.stringify(p && [p.rgb, p.opacity]));
   return {
     target,
     count: layers.length,
     eligible: eligible.length,
     name: eligible.length === 1 ? eligible[0].name : null,
-    colour: solid[0] ? { srgb: solid[0].srgb, opacity: solid[0].opacity, coords: solid[0].coords ?? null } : null,
+    colour: solid[0] ? { rgb: solid[0].rgb, opacity: solid[0].opacity, coords: solid[0].coords ?? null } : null,
     mixed: new Set(keys).size > 1,
     blocked: paints.filter((p) => p === 'image').length,
   };
@@ -76,7 +79,7 @@ function drawLayers() {
     d.className = 'layer';
     d.title = l.name;
     const p = l.fill;
-    d.style.background = !p ? 'repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0/8px 8px' : p === 'image' ? 'linear-gradient(45deg, #345, #a87)' : `rgb(${p.srgb.map((c) => c * 255).join(' ')} / ${p.opacity})`;
+    d.style.background = !p ? 'repeating-conic-gradient(#ccc 0 25%, #fff 0 50%) 0 0/8px 8px' : p === 'image' ? 'linear-gradient(45deg, #345, #a87)' : (gamut === 'display-p3' ? `color(display-p3 ${p.rgb.join(' ')} / ${p.opacity})` : `rgb(${p.rgb.map((c) => c * 255).join(' ')} / ${p.opacity})`);
     if (l.noPaint) d.style.borderStyle = 'dashed';
     el.append(d);
   }
@@ -85,7 +88,7 @@ function drawLayers() {
 function select(name) {
   layers = presets[name]();
   drawLayers();
-  send({ type: 'selection', selection: info() });
+  send({ type: 'selection', selection: info(), gamut });
 }
 
 window.addEventListener('message', (e) => {
@@ -99,6 +102,7 @@ window.addEventListener('message', (e) => {
         selection: info(),
         palette: JSON.parse(localStorage.getItem('mhsl-palette') || 'null'),
         view: new URLSearchParams(location.search).get('view') === 'palette' ? 'palette' : 'picker',
+        gamut,
       });
       break;
     case 'resize':
@@ -117,17 +121,17 @@ window.addEventListener('message', (e) => {
       break;
     case 'target':
       target = msg.target;
-      send({ type: 'selection', selection: info() });
+      send({ type: 'selection', selection: info(), gamut });
       break;
     case 'apply':
       for (const l of layers) {
         if (l.noPaint) continue;
         const key = msg.target === 'fill' ? 'fill' : 'stroke';
         if (l[key] === 'image') continue;
-        l[key] = { srgb: msg.srgb, opacity: msg.opacity, coords: msg.commit ? msg.coords : l[key]?.coords };
+        l[key] = { rgb: msg.rgb, opacity: msg.opacity, coords: msg.commit ? msg.coords : l[key]?.coords };
       }
       drawLayers();
-      if (msg.commit) log(`apply (commit) ${msg.target} ${msg.srgb.map((c) => c.toFixed(4)).join(' ')} @${msg.opacity}`);
+      if (msg.commit) log(`apply (commit) ${msg.target} ${msg.rgb.map((c) => c.toFixed(4)).join(' ')} @${msg.opacity}`);
       break;
     default:
       log(JSON.stringify(msg));
@@ -135,6 +139,14 @@ window.addEventListener('message', (e) => {
 });
 
 document.querySelectorAll('[data-sel]').forEach((b) => b.addEventListener('click', () => select(b.dataset.sel)));
+
+document.getElementById('p3').addEventListener('click', () => {
+  gamut = gamut === 'srgb' ? 'display-p3' : 'srgb';
+  localStorage.setItem('mhsl-gamut', gamut);
+  log(`document profile: ${gamut}`);
+  drawLayers();
+  send({ type: 'selection', selection: info(), gamut });
+});
 
 const DARK = {
   '--figma-color-bg': '#2c2c2c', '--figma-color-bg-secondary': '#383838', '--figma-color-bg-hover': '#383838',

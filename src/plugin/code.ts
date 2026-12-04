@@ -3,7 +3,7 @@
 import type { Coords, Rgb, Settings, Target, ToPlugin, ToUi, View } from '../shared/messages';
 import { activePaint, colourKey, readSelection, storeCoords, writeColour } from './paints';
 import { exportPalette, loadPalette, savePalette } from './palette';
-import { toDocument } from './profile';
+import { gamutName, toDocument } from './profile';
 
 const SETTINGS_KEY = 'settings';
 // The only pages the plugin opens: the About panel's links.
@@ -18,7 +18,7 @@ const post = (msg: ToUi) => figma.ui.postMessage(msg);
 
 let target: Target = 'fill';
 
-const sendSelection = () => post({ type: 'selection', selection: readSelection(target) });
+const sendSelection = () => post({ type: 'selection', selection: readSelection(target), gamut: gamutName() });
 
 figma.on('selectionchange', sendSelection);
 
@@ -76,8 +76,8 @@ async function apply(msg: Apply) {
   }
 }
 
-async function applyNow({ target, srgb, opacity, coords, commit }: Apply) {
-  const color = toDocument(srgb);
+async function applyNow({ target, rgb, opacity, coords, commit }: Apply) {
+  const color = toDocument(rgb);
   let failed = 0;
   for (const node of figma.currentPage.selection) {
     const result = await writeColour(node, target, color, opacity);
@@ -97,23 +97,24 @@ async function applyNow({ target, srgb, opacity, coords, commit }: Apply) {
 
 // --- styles and variables ---------------------------------------------------------------------------------------
 
-const hexOf = (srgb: Rgb) =>
-  '#' + srgb.map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, '0')).join('');
+const hexOf = (rgb: Rgb) =>
+  '#' + rgb.map((x) => Math.round(Math.min(1, Math.max(0, x)) * 255).toString(16).padStart(2, '0')).join('');
 
-function describe(coords: Coords, srgb: Rgb, opacity: number) {
+function describe(coords: Coords, rgb: Rgb, opacity: number) {
   const r = (x: number, d: number) => String(Number(x.toFixed(d)));
   const alpha = opacity < 1 ? ` at ${Math.round(opacity * 100)} % opacity` : '';
+  const p3 = coords.g === 'display-p3' ? ' in Display P3' : '';
   return (
     `mHSL h ${r(coords.h, 1)}, s ${r(coords.s, 3)}, l ${r(coords.l, 1)} ` +
-    `with weights H ${r(coords.w[0], 2)}, C ${r(coords.w[1], 2)}, L ${r(coords.w[2], 2)}. ${hexOf(srgb)}${alpha}.`
+    `with weights H ${r(coords.w[0], 2)}, C ${r(coords.w[1], 2)}, L ${r(coords.w[2], 2)}. ${hexOf(rgb)}${p3}${alpha}.`
   );
 }
 
-function createStyle({ name, srgb, opacity, coords }: Extract<ToPlugin, { type: 'create-style' }>) {
+function createStyle({ name, rgb, opacity, coords }: Extract<ToPlugin, { type: 'create-style' }>) {
   const style = figma.createPaintStyle();
   style.name = name;
-  style.paints = [{ type: 'SOLID', color: toDocument(srgb), opacity }];
-  style.description = describe(coords, srgb, opacity);
+  style.paints = [{ type: 'SOLID', color: toDocument(rgb), opacity }];
+  style.description = describe(coords, rgb, opacity);
   style.setPluginData('mhsl', JSON.stringify(coords));
   figma.commitUndo();
   figma.notify(`Created colour style ‘${style.name}’`);
@@ -133,16 +134,16 @@ function variableName(name: string, taken: Set<string>) {
   return unique;
 }
 
-async function createVariable({ name, srgb, opacity, coords }: Extract<ToPlugin, { type: 'create-variable' }>) {
+async function createVariable({ name, rgb, opacity, coords }: Extract<ToPlugin, { type: 'create-variable' }>) {
   const collections = await figma.variables.getLocalVariableCollectionsAsync();
   const collection =
     collections.find((c) => c.name === COLLECTION && !c.remote) ?? figma.variables.createVariableCollection(COLLECTION);
   const existing = await figma.variables.getLocalVariablesAsync('COLOR');
   const taken = new Set(existing.filter((v) => v.variableCollectionId === collection.id).map((v) => v.name));
   const variable = figma.variables.createVariable(variableName(name, taken), collection, 'COLOR');
-  const c = toDocument(srgb);
+  const c = toDocument(rgb);
   for (const mode of collection.modes) variable.setValueForMode(mode.modeId, { r: c.r, g: c.g, b: c.b, a: opacity });
-  variable.description = describe(coords, srgb, opacity);
+  variable.description = describe(coords, rgb, opacity);
   variable.setPluginData('mhsl', JSON.stringify(coords));
   figma.commitUndo();
   figma.notify(`Created colour variable ‘${variable.name}’ in ${COLLECTION}`);
@@ -155,7 +156,7 @@ async function handle(msg: ToPlugin) {
     case 'ready': {
       const settings = ((await figma.clientStorage.getAsync(SETTINGS_KEY)) ?? null) as Partial<Settings> | null;
       if (settings?.target === 'fill' || settings?.target === 'stroke') target = settings.target;
-      post({ type: 'init', settings, selection: readSelection(target), palette: loadPalette(), view });
+      post({ type: 'init', settings, selection: readSelection(target), palette: loadPalette(), view, gamut: gamutName() });
       break;
     }
     case 'resize':
